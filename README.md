@@ -52,7 +52,13 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 Guest play stays available. Use the account button to register a username and a 15–128 character password. Names are case-insensitive. Save your password as there is no email recovery. Sign in before creating or joining a game. Names and badges are recorded when a player takes a seat. Badge changes apply to new games. Sign out on shared devices. Sessions expire after 30 days, and changing your password signs out other devices.
 
-In Account → Manage badges, the owner can look up a player and independently select Grandmaster (red), Developer (blue), and VVVIP (gold). VVVIP means Very, Very, Very Important Person. Clear a checkbox to remove that badge. Verify titles before granting them. The purple Owner badge is automatic and cannot be granted through this menu.
+In Account → Manage players → Badges, the owner can independently select Grandmaster (red), Developer (blue), and VVVIP (gold). VVVIP means Very, Very, Very Important Person. Clear a checkbox to remove that badge. Verify titles before granting them. The purple Owner badge is automatic and cannot be granted through this menu.
+
+### Profile management and fair play
+
+Owners can open a public profile and choose Manage player, or look up the account by username under Account → Manage players. Display names, avatar, bio, badges, Elo, game totals, recent results and linked rating snapshots can be corrected. The login handle and profile URL stay fixed. Changes to results affect only the selected player's profile. Manual provider edits are labeled and a fresh import replaces them.
+
+For confirmed bot, engine or hack use, choose Ban for unfair play, select a reason and confirm. This revokes sessions and blocks sign-in. Active games are cancelled without Elo when the server processes the ban. Vercel checks for bans on the next room request. To reinstate the account choose Lift ban. The player must sign in again. Owners cannot be banned here. This is manual account moderation. Guest access and new account registration remain available.
 
 ### Hosting accounts
 

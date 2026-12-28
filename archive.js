@@ -9,6 +9,7 @@ export function archive() {
     'owner.js',
     'api/account.js',
     'public/profile.js',
+    'public/admin.js',
     'account.test.js',
     'package.json',
     'package-lock.json',

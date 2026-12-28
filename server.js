@@ -3,7 +3,14 @@ import { createServer } from 'node:http'
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { archive } from './archive.js'
-import account, { identity, seated, settle } from './accounts.js'
+import account, {
+  identity,
+  seated,
+  settle,
+  aborted,
+  Banned,
+  suspended,
+} from './accounts.js'
 import { Game, times, other } from './public/game.js'
 
 const app = express(),
@@ -25,6 +32,18 @@ app.get('/source.zip', (_, res) => {
   res.attachment('librechess.zip').send(source)
 })
 const rooms = new Map()
+app.locals.cancelGames = (name) => {
+  for (const [id, r] of rooms) {
+    if (
+      !r.game.result &&
+      Object.values(r.game.players).some((p) => p?.name === name)
+    ) {
+      r.game.result = aborted
+      rooms.delete(id)
+      io.to(id).emit('problem', aborted)
+    }
+  }
+}
 const token = () => randomBytes(24).toString('hex')
 async function sync(room) {
   room.game.tick()
@@ -59,14 +78,23 @@ io.on('connection', (socket) => {
     sync(r)
   }
   socket.use(async ([event], next) => {
-    if (event === 'create' || event === 'join') {
-      try {
+    try {
+      if (event === 'create' || event === 'join') {
         socket.data.profile = await seated(
           await identity(socket.request.headers.cookie),
         )
-      } catch {
-        return socket.emit('problem', 'Could not load your profile.')
       }
+      if (
+        room &&
+        ['move', 'resign'].includes(event) &&
+        (room.game.result === aborted || (await suspended(room.game.players)))
+      )
+        return socket.emit('problem', aborted)
+    } catch (e) {
+      return socket.emit(
+        'problem',
+        e instanceof Banned ? e.message : 'Could not load your profile.',
+      )
     }
     next()
   })

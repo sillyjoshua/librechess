@@ -523,13 +523,13 @@ function draw(animate = false) {
         ? profile
         : null
     el.innerHTML =
-      avatar(mine) +
+      avatar(player?.picture ? player.picture === 'fox' : mine) +
       '<div class="playerIdentity">' +
       (player
         ? '<button class="playerName" data-player="' +
           player.name +
           '"><span>' +
-          player.name +
+          (player.displayName || player.name) +
           '</span><small>' +
           (state?.rating?.[c] ?? player.elo ?? 1200) +
           '</small></button>'

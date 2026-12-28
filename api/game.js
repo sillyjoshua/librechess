@@ -1,7 +1,14 @@
 import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob'
 import { randomBytes } from 'node:crypto'
 import { Game, times, other } from '../public/game.js'
-import { identity, seated, settle } from '../accounts.js'
+import {
+  identity,
+  seated,
+  settle,
+  suspended,
+  aborted,
+  Banned,
+} from '../accounts.js'
 
 const token = () => randomBytes(24).toString('hex')
 const path = (id) => 'rooms/' + id + '.json'
@@ -44,6 +51,19 @@ async function action({ event, id, key, move, time, side }, cookie) {
   const { keys, host } = data
   let color = Object.keys(keys).find((c) => keys[c] === key)
   if (!color && event !== 'join') return expired()
+  if (!data.result && (await suspended(data.players))) {
+    const stopped = new Game(data.time, host)
+    Object.assign(stopped, {
+      players: data.players,
+      start: data.start,
+      moves: data.moves,
+      ms: data.ms,
+      result: aborted,
+    })
+    await save(id, keys, stopped, etag)
+    return error(aborted)
+  }
+  if (data.result === aborted) return error(aborted)
   if (event === 'cancel') {
     if (!data.running) await del(path(id), { ifMatch: etag })
     return {}
@@ -114,6 +134,7 @@ export default async function handler(req, res) {
       return res.json(await action(body, req.headers.cookie))
     }
   } catch (e) {
+    if (e instanceof Banned) return res.json(error(e.message))
     console.error('Room storage error', e.name, e.statusCode)
     return res.status(503).json(error('Room storage temporarily unavailable.'))
   }

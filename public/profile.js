@@ -1,4 +1,5 @@
 import { icon, avatar } from './art.js'
+import { playerManager } from './admin.js'
 export const signed = (n) => (n > 0 ? '+' + n : String(n))
 const sources = {
   lichess: ['Lichess', 'https://lichess.org/@/'],
@@ -55,7 +56,7 @@ function display(user) {
   account.innerHTML =
     icon('account') +
     '<span>' +
-    (user?.name || 'Sign in') +
+    (user?.displayName || user?.name || 'Sign in') +
     '</span>' +
     (user?.badges?.includes('VVVIP') ? icon('crown') : '')
   account.title = user?.name || 'Sign in'
@@ -75,6 +76,19 @@ function password(label, name, auto) {
 }
 export function initProfile(modal, toast, changed) {
   let revision = 0
+  const admin = playerManager({
+    modal,
+    request,
+    badge,
+    manageBadges: manage,
+    toast,
+    refresh(user) {
+      if (profile?.name === user.name) {
+        display(user)
+        changed(false)
+      }
+    },
+  })
   async function openPlayer(name) {
     modal('Player profile', '<p id="loadingProfile">Loading profile…</p>')
     const loading = $('#loadingProfile')
@@ -111,7 +125,11 @@ export function initProfile(modal, toast, changed) {
                 )
                 .join('') +
               '</div><small>' +
-              (data.browser ? 'Unverified browser import · ' : 'Updated ') +
+              (data.edited
+                ? 'Edited by owner · '
+                : data.browser
+                  ? 'Unverified browser import · '
+                  : 'Updated ') +
               new Date(data.date).toLocaleDateString() +
               '</small>'
             : ''
@@ -123,7 +141,9 @@ export function initProfile(modal, toast, changed) {
     modal(
       'Player profile',
       `<div id="playerProfile">
-      <div class="identity">${avatar(true)}<strong>${user.name}</strong>${badge(user)}</div>
+      <div class="identity">${avatar(user.picture !== 'raccoon')}<strong>${user.displayName || user.name}</strong>${badge(user)}</div>
+      ${user.displayName && user.displayName !== user.name ? '<small>@' + user.name + '</small>' : ''}
+      ${profile?.role === 'Owner' ? '<button class="tile" id="managePlayer">Manage player</button>' : ''}
       <p id="biography"></p>
       ${mine ? '<form id="editBio" hidden><input maxlength="180" aria-label="Bio" placeholder="Write a short public bio"><button class="tile">Save</button></form>' : ''}
       <div class="profileTools">${mine ? '<button id="bioToggle">Edit bio</button>' : ''}<button id="shareProfile">${icon('link')}Copy link</button></div>
@@ -135,6 +155,7 @@ export function initProfile(modal, toast, changed) {
     </div>`,
     )
     $('#biography').textContent = user.bio
+    if ($('#managePlayer')) $('#managePlayer').onclick = () => admin(user.name)
     $('#shareProfile').onclick = async (e) => {
       const link = location.origin + '/?player=' + encodeURIComponent(user.name)
       try {
@@ -301,7 +322,7 @@ export function initProfile(modal, toast, changed) {
         password('New password', 'password', 'new-password') +
         '<button class="primary">Save password</button>'
     } else if (view === 'lookup') {
-      title = 'Manage badges'
+      title = 'Manage players'
       content = username + '<button class="primary">Find player</button>'
     } else {
       title = 'Account'
@@ -323,7 +344,7 @@ export function initProfile(modal, toast, changed) {
         (profile.role === 'Owner'
           ? '<button type="button" class="tile" data-view="lookup">' +
             icon('crown') +
-            'Manage badges</button>'
+            'Manage players</button>'
           : '') +
         '<button type="button" class="tile" data-view="password">Change password</button><button class="primary">Sign out</button>'
     }
@@ -341,8 +362,7 @@ export function initProfile(modal, toast, changed) {
       form.querySelectorAll('button').forEach((el) => (el.disabled = true))
       try {
         if (view === 'lookup') {
-          const { profile: target } = await request('profile', input)
-          if (form.isConnected && dialog.open) manage(target)
+          await admin(input.name)
           return
         }
         const result = await request(view, input)

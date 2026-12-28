@@ -18,7 +18,10 @@ function publicInfo(u) {
     ...(awards.includes(u.role) ? [u.role] : []),
     ...(u.role ? ['VVVIP'] : []),
   ]
-  return { name: u.name, role, badges }
+  const info = { name: u.name, role, badges }
+  if (u.displayName) info.displayName = u.displayName
+  if (u.picture) info.picture = u.picture
+  return info
 }
 const ledger = Symbol('ratings')
 const key = (name) =>
@@ -90,6 +93,7 @@ export async function seated(player) {
 }
 // Commit both sides and the game receipt in a single conditional write.
 export async function settle(id, game) {
+  if (game.result === aborted) return null
   const { w, b } = game.players || {}
   if (!game.result || !w || !b || w.name.toLowerCase() === b.name.toLowerCase())
     return null
@@ -212,9 +216,153 @@ async function session(cookie = '') {
   if (!match) return null
   const row = await read(match[1])
   const id = digest(match[2])
+  if (row?.user.ban?.revoked.includes(id)) throw new Banned()
   if (!row?.user.sessions.some((s) => s.id === id && s.until > Date.now()))
     return null
   return { ...row, id }
+}
+export const aborted = 'Game cancelled by moderator'
+export class Banned extends Error {
+  constructor() {
+    super('This account is banned for a fair-play violation.')
+  }
+}
+export async function suspended(players) {
+  const seats = Object.values(players || {}).filter(Boolean)
+  const rows = await Promise.all(seats.map((p) => read(p.name)))
+  return rows.some((row) => row?.user.ban)
+}
+const reasons = ['Bot or engine assistance', 'Hacks or game manipulation']
+const inRange = (value, min, max) =>
+  Number.isInteger(value) && value >= min && value <= max
+async function moderate(req, res, fail, owner) {
+  if (owner.role !== 'Owner')
+    return fail('Only the owner can manage players.', 403)
+  const { name, section, fields } = req.body
+  const target = await read(name)
+  if (!target) return fail('Player not found.', 404)
+  const u = target.user
+  if (section === 'moderation') {
+    if (u.role === 'Owner') return fail('Owner accounts cannot be banned.', 403)
+    if (fields?.reason === null) {
+      delete u.ban
+    } else {
+      if (!reasons.includes(fields?.reason))
+        return fail('Choose a fair-play violation.')
+      if (u.ban) return fail('This account is already banned.')
+      u.ban = {
+        reason: fields.reason,
+        date: Date.now(),
+        revoked: u.sessions.map((s) => s.id),
+      }
+      u.sessions = []
+    }
+    await write(target)
+    if (u.ban) req.app?.locals?.cancelGames?.(u.name)
+  } else if (section === 'info') {
+    const { displayName, picture, bio } = fields || {}
+    if (
+      typeof displayName !== 'string' ||
+      !/^[A-Za-z0-9_ -]{1,24}$/.test(displayName) ||
+      !displayName.trim()
+    )
+      return fail(
+        'Enter a display name of 1–24 letters, digits, spaces, hyphens or underscores.',
+      )
+    if (
+      !['fox', 'raccoon'].includes(picture) ||
+      typeof bio !== 'string' ||
+      bio.length > 180
+    )
+      return fail('Check the avatar and bio.')
+    Object.assign(u, {
+      displayName: displayName.trim(),
+      picture,
+      bio: bio.trim(),
+    })
+    await write(target)
+  } else if (section === 'results') {
+    const { elo, wins, draws, losses, recent } = fields || {}
+    if (
+      !inRange(elo, 0, 9999) ||
+      ![wins, draws, losses].every((n) => inRange(n, 0, 9999999))
+    )
+      return fail('Invalid rating or game counts.')
+    if (
+      !Array.isArray(recent) ||
+      recent.length > 6 ||
+      recent.some(
+        (r) =>
+          !r ||
+          !valid(r.opponent) ||
+          !['wins', 'losses', 'draws'].includes(r.outcome) ||
+          !inRange(r.change, -9999, 9999) ||
+          !inRange(r.date, 0, Date.now()),
+      )
+    )
+      return fail('Invalid recent game.')
+    const book = await ratings()
+    if (digest(JSON.stringify(stats(book.user, u.name))) !== req.body.revision)
+      return fail(
+        'Game results have changed. Reopen the player to refresh.',
+        409,
+      )
+    book.user.players['@' + u.name.toLowerCase()] = {
+      elo,
+      wins,
+      draws,
+      losses,
+      recent: recent.map(({ opponent, outcome, change, date }) => ({
+        opponent,
+        outcome,
+        change,
+        date,
+      })),
+    }
+    await write(book, ledger)
+  } else if (section === 'external') {
+    const { provider, handle, values } = fields || {}
+    if (!providers.includes(provider)) return fail('Choose a rating provider.')
+    u.external ??= {}
+    if (handle === '') delete u.external[provider]
+    else {
+      if (typeof handle !== 'string' || !/^[a-zA-Z0-9_-]{1,50}$/.test(handle))
+        return fail('Invalid username.')
+      const cleaned = {}
+      for (const type of [
+        'bullet',
+        'blitz',
+        'rapid',
+        provider === 'lichess' ? 'classical' : 'daily',
+      ]) {
+        if (values?.[type] != null) {
+          if (!inRange(values[type], 1, 9999))
+            return fail('Ratings must be between 1 and 9999.')
+          cleaned[type] = values[type]
+        }
+      }
+      if (!Object.keys(cleaned).length)
+        return fail('Enter a rating or clear the username to remove this link.')
+      u.external[provider] = {
+        handle,
+        values: cleaned,
+        date: Date.now(),
+        edited: true,
+      }
+    }
+    await write(target)
+  } else if (section !== 'view') return fail('Unknown edit.')
+  const record = stats((await ratings()).user, u.name)
+  return res.json({
+    profile: {
+      ...publicInfo(u),
+      bio: u.bio || '',
+      external: u.external || {},
+      ...record,
+    },
+    revision: digest(JSON.stringify(record)),
+    ban: u.ban ? { reason: u.ban.reason, date: u.ban.date } : null,
+  })
 }
 export async function identity(cookie) {
   const row = await session(cookie)
@@ -285,6 +433,11 @@ export default async function account(req, res) {
         const test = await hash(password, row?.user.salt || random())
         if (!row || !timingSafeEqual(test, Buffer.from(row.user.hash, 'hex')))
           return fail('Incorrect username or password.', 401)
+        if (row.user.ban)
+          return fail(
+            'Account banned for fair play. ' + row.user.ban.reason + '.',
+            403,
+          )
       }
     } else {
       row = await session(req.headers.cookie)
@@ -297,6 +450,7 @@ export default async function account(req, res) {
         return res.json({ profile: null })
       }
       if (!row) return fail('Please sign in again.', 401)
+      if (action === 'admin') return await moderate(req, res, fail, row.user)
       if (['bio', 'import', 'unlink'].includes(action)) {
         const { provider, handle, bio } = req.body
         if (action === 'bio') {
@@ -382,6 +536,7 @@ export default async function account(req, res) {
     setCookie(req, res, row.user.name + '.' + token)
     return res.json({ profile: await seated(publicInfo(row.user)) })
   } catch (e) {
+    if (e instanceof Banned) return fail(e.message, 403)
     console.error('Account operation failed', e.name)
     return fail('Could not save or load the account. Please retry.', 503)
   }

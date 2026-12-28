@@ -151,3 +151,76 @@ test('ratings are paired, idempotent, and separate from profile imports', async 
     global.fetch = original
   }
 })
+test('owner moderation, safe profile updates and fair-play suspension', async () => {
+  const password = randomBytes(24).toString('hex')
+  await createOwner('AdminTest', password)
+  const owner = await call({ action: 'login', name: 'AdminTest', password })
+  const name = 'ReviewTest'
+  const user = await call({ action: 'signup', name, password })
+  const edit = (section, fields, extra = {}) =>
+    call({ action: 'admin', section, name, fields, ...extra }, owner.cookie)
+  const ban = { reason: 'Bot or engine assistance' }
+  assert.equal(
+    (
+      await call(
+        { action: 'admin', name, section: 'moderation', fields: ban },
+        user.cookie,
+      )
+    ).code,
+    403,
+  )
+  assert.equal((await edit('moderation', ban, { name: 'AdminTest' })).code, 403)
+  assert.equal(
+    (await edit('info', { displayName: '<script>', bio: '', picture: 'fox' }))
+      .code,
+    400,
+  )
+  const response = await edit('info', {
+    displayName: 'Review Player',
+    bio: 'Hello',
+    picture: 'raccoon',
+    role: 'Owner',
+  })
+  assert.equal(response.body.profile.displayName, 'Review Player')
+  assert.equal(response.body.profile.role, null)
+  assert.equal(response.body.profile.hash, undefined)
+  const fields = { elo: 1550, wins: 3, losses: 1, draws: 1, recent: [] }
+  const revision = response.body.revision
+  assert.equal(
+    (await edit('results', fields, { revision })).body.profile.elo,
+    1550,
+  )
+  assert.equal((await edit('results', fields, { revision })).code, 409)
+  assert.equal(
+    (
+      await edit('external', {
+        handle: 'example',
+        provider: 'lichess',
+        values: { rapid: 1500 },
+      })
+    ).body.profile.external.lichess.edited,
+    true,
+  )
+  assert.equal((await edit('moderation', ban)).code, 200)
+  assert.equal((await call({ action: 'login', name, password })).code, 403)
+  assert.equal(
+    (await call({ action: 'bio', bio: 'forbidden' }, user.cookie)).code,
+    403,
+  )
+  const { suspended, aborted } = await import('./accounts.js')
+  assert.equal(await suspended({ w: { name } }), true)
+  assert.equal(
+    await settle('cancelled', {
+      players: { w: { name }, b: { name: 'AdminTest' } },
+      result: aborted,
+    }),
+    null,
+  )
+  assert.equal(
+    (await call({ action: 'profile', name })).body.profile.ban,
+    undefined,
+  )
+  assert.equal((await edit('moderation', { reason: null })).code, 200)
+  assert.equal(await identity(user.cookie), null)
+  assert.equal((await call({ action: 'login', name, password })).code, 200)
+})

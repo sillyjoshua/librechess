@@ -955,3 +955,106 @@ dialog:has(#playerProfile) .close {
     font-size: 11px;
   }
 }
+#adminPanel .tile {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+#adminPanel .moderate,
+#adminPanel p,
+#adminEdit [role='alert'] {
+  color: #ffaca3;
+}
+#adminEdit label,
+#adminEdit p {
+  font-size: 14px;
+  color: var(--muted);
+}
+#adminEdit label {
+  display: block;
+}
+#adminEdit label::first-letter {
+  text-transform: uppercase;
+}
+#adminEdit input,
+#adminEdit textarea,
+#adminEdit select {
+  margin-top: 6px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--tile);
+  padding: 12px;
+  min-width: 0;
+}
+#adminEdit textarea {
+  resize: vertical;
+  margin-bottom: 12px;
+}
+.adminPair,
+.adminActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.adminPair > * {
+  min-width: 0;
+}
+.adminPlayer,
+#adminEdit .picture {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+#adminEdit .picture {
+  background: var(--tile);
+  padding: 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  color: var(--text);
+}
+#adminEdit input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#adminEdit .avatar {
+  width: 30px;
+}
+#adminEdit fieldset {
+  margin: 0 0 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--hover);
+  min-width: 0;
+}
+#adminEdit .primary,
+#adminEdit .tile {
+  margin: 0;
+  font-size: 15px;
+  min-height: 46px;
+}
+#adminEdit .danger {
+  background: #ffaca3;
+  color: #461f1b;
+}
+dialog:has(#adminEdit) {
+  max-height: 90dvh;
+}
+#managePlayer {
+  margin: 8px 0;
+}
+@media (max-width: 480px) {
+  dialog:has(#adminEdit) {
+    padding: 20px 16px;
+  }
+  #adminEdit .picture {
+    gap: 6px;
+    padding: 8px;
+  }
+}

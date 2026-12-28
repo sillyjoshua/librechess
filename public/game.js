@@ -12,7 +12,8 @@ export const times = [
 ]
 export const other = (c) => (c === 'w' ? 'b' : 'w')
 export class Game {
-  constructor(time, side) {
+  constructor(time, side, casual = false) {
+    this.casual = casual === true
     this.board = new Chess()
     this.time = time
     this.host = ['w', 'b'].includes(side)
@@ -57,6 +58,7 @@ export class Game {
       result: this.result,
       time: this.time,
       running: !!this.start,
+      casual: this.casual,
       players: this.players,
       rating: this.rating,
     }

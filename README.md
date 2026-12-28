@@ -70,7 +70,13 @@ Vercel stores accounts in the connected private Blob store separately from tempo
 
 Select Account → My profile to edit your public bio, copy a profile link, or import public ratings from [Lichess](https://lichess.org/api) and [Chess.com](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). Enter a username and choose Import. Refresh updates the snapshot and the × removes it. Ownership is unverified. Only the username is sent to the provider. No external passwords or tokens are needed. Select another player's name on the board or in your recent games to open their profile.
 
-Every server has its own Elo pool. Players start at 1200. Completed online games between distinct signed-in accounts count automatically across all time controls, using Elo with K = 32. The result shows the points gained or lost. Guest, same-account, local and computer games do not count. Imported ratings are displayed separately. Profiles show public win, draw and loss totals and the six most recent rated results. Existing games from before this feature are not backfilled.
+Every server has its own Elo pool. Players start at 1200. Choose Rated or Casual before creating a friend invitation. Rated games between distinct signed-in accounts use Elo with K = 32 across all time controls. The result shows the points gained or lost. Casual games leave Elo, win/draw/loss totals and recent results unchanged. Guest, same-account, local and computer games are always unrated. Imported ratings are displayed separately. Profiles show public win, draw and loss totals and the six most recent rated results. Existing games from before this feature are not backfilled.
+
+### Fair-play reports
+
+Use Report in the game panel during or after an online game while the room is still available. Choose a reason and optionally add details. Each player may submit once per game. The server saves a private snapshot of the moves up to submission, the game code, player handles or guest labels, time control and result so far. Reports remain available after rooms expire.
+
+Only owners can access Account → Fair-play reports. Step through the replay, open the reported account's moderation panel, mark a report reviewed, dismiss it or reopen it. A report never bans anyone automatically. Guest seats have no account to ban.
 
 The server records both players together in one versioned ratings record in SQLite or private Blob storage. This design suits small community servers. On Vercel, timeout results require a client to check the game before the room expires.
 

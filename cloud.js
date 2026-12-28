@@ -12,7 +12,7 @@ window.io = function () {
     on(event, fn) {
       listeners[event] = fn
     },
-    emit(event, a, b) {
+    emit(event, a, b, casual) {
       if (event === 'cancel') {
         const old = seat
         generation++
@@ -26,7 +26,7 @@ window.io = function () {
         event === 'join'
           ? { id: a, key: b }
           : event === 'create'
-            ? { time: a, side: b }
+            ? { time: a, side: b, casual }
             : { ...seat, move: a }
       send({ event, ...fields })
     },

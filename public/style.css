@@ -1058,3 +1058,191 @@ dialog:has(#adminEdit) {
     padding: 8px;
   }
 }
+.gameHeading,
+.gameType,
+.ratingResult,
+.reportChoice,
+.reportItem,
+.replay {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gameHeading,
+.ratingResult,
+.reportItem,
+.replay {
+  justify-content: space-between;
+}
+.gameType {
+  padding: 3px;
+  background: var(--bg);
+  border-radius: 10px;
+  gap: 2px;
+}
+.gameType button,
+#report,
+.back {
+  font-size: 14px;
+  color: var(--muted);
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+.gameType [aria-pressed='true'] {
+  background: var(--active);
+  color: var(--accent);
+}
+#report {
+  background: var(--tile);
+}
+#report:hover {
+  color: #ffaca3;
+}
+#report .icon {
+  width: 16px;
+}
+#reportForm p,
+#review p,
+#reportList p {
+  font-size: 14px;
+  margin: 8px 0 14px;
+}
+.reportChoice,
+.reportItem {
+  border-radius: 10px;
+  background: var(--tile);
+  padding: 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.reportChoice input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+#reportForm textarea {
+  background: var(--tile);
+  color: inherit;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px;
+  font: inherit;
+  width: 100%;
+  margin-top: 8px;
+  resize: vertical;
+}
+#reportForm [role='alert'],
+#review [role='alert'] {
+  color: #ffaca3;
+}
+#reportForm [role='alert']:empty,
+#review [role='alert']:empty,
+.note:empty,
+#inviteMode:empty {
+  display: none;
+}
+#reportForm .primary {
+  margin-top: 12px;
+}
+.reportItem {
+  width: 100%;
+  text-align: left;
+}
+.reportItem small,
+#review small {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+}
+.reportItem > small {
+  text-align: right;
+}
+#review .note {
+  white-space: pre-wrap;
+  color: var(--text);
+  background: var(--tile);
+  padding: 10px;
+  border-radius: 8px;
+}
+dialog:has(#review, #reportList) {
+  max-height: 94dvh;
+  padding: 22px;
+}
+#review .back {
+  padding: 0;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.reviewBoard {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  max-width: min(100%, 36dvh);
+  aspect-ratio: 1;
+  margin: 12px auto;
+}
+.reviewBoard span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: var(--light);
+}
+.reviewBoard
+  span:is(
+    :nth-child(16n + 2),
+    :nth-child(16n + 4),
+    :nth-child(16n + 6),
+    :nth-child(16n + 8),
+    :nth-child(16n + 9),
+    :nth-child(16n + 11),
+    :nth-child(16n + 13),
+    :nth-child(16n + 15)
+  ) {
+  background: var(--dark);
+}
+.reviewBoard span.marked {
+  box-shadow: inset 0 0 0 90px #ffea3669;
+}
+dialog #review .piece {
+  width: 95%;
+  height: 95%;
+  position: absolute;
+}
+.replay {
+  gap: 2px;
+}
+.replay button {
+  min-height: 34px;
+  background: var(--tile);
+  font-size: 20px;
+}
+.replay span {
+  font-size: 14px;
+  text-align: center;
+}
+#review .tile {
+  font-size: 14px;
+}
+@media (max-width: 460px) {
+  .gameHeading h2 {
+    font-size: 20px;
+    gap: 4px;
+  }
+  .gameHeading h2 .icon {
+    width: 21px;
+  }
+  .gameType button {
+    font-size: 13px;
+    padding: 0 7px;
+  }
+}
+@media (max-width: 360px) {
+  .gameHeading h2 .icon {
+    display: none;
+  }
+  .gameHeading h2 {
+    font-size: 17px;
+  }
+}

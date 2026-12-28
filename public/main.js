@@ -1,7 +1,8 @@
 import { Chess, SQUARES } from 'chess.js'
 import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
-import { initProfile, profile, badge, signed } from './profile.js'
+import { initProfile, profile, badge, signed, request } from './profile.js'
+import { reportOpponent } from './reports.js'
 const $ = (s) => document.querySelector(s),
   panel = $('aside'),
   board = $('#board'),
@@ -37,6 +38,8 @@ let premove,
   arrowMode = false,
   dropped
 const arrows = new Set()
+const reported = new Set()
+let casual = false
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const pending = new URLSearchParams(location.search)
   .get('game')
@@ -142,9 +145,17 @@ function label(i, t) {
 }
 function setup() {
   panel.innerHTML =
-    '<h2>' +
+    '<div class="gameHeading"><h2>' +
     icon('swords') +
     'New game</h2>' +
+    (mode === 0
+      ? '<div class="gameType"><button id="casual" aria-pressed="' +
+        (casual || !profile) +
+        '">Casual</button><button id="rated" aria-pressed="' +
+        Boolean(profile && !casual) +
+        '">Rated</button></div>'
+      : '') +
+    '</div>' +
     grid(
       'modes',
       [
@@ -195,12 +206,26 @@ function setup() {
           setup()
         }),
     )
+  if (!mode) {
+    $('#casual').onclick = () => {
+      casual = true
+      setup()
+    }
+    $('#rated').onclick = () => {
+      casual = false
+      if (!profile) {
+        $('#account').click()
+        return
+      }
+      setup()
+    }
+  }
   $('#start').onclick = () => {
     const c = ['w', null, 'b'][side]
     if (!mode) {
       if (!socket.connected) return toast('Waiting for the server to reconnect')
       $('#start').disabled = true
-      socket.emit('create', time, c)
+      socket.emit('create', time, c, casual || !profile)
     } else {
       game = new Game(time, c)
       me = bottom = mode === 2 ? 'w' : game.host
@@ -215,9 +240,30 @@ function setup() {
 function joinForm(code) {
   modal(
     'Join a game',
-    '<form><input required aria-label="Game link or code" placeholder="Invite link or game code" autofocus><button class="primary">Join game</button></form>',
+    '<form><input required aria-label="Game link or code" placeholder="Invite link or game code" autofocus><p id="inviteMode"></p><button class="primary">Join game</button></form>',
   )
   $('input').value = code
+  const input = $('input'),
+    preview = $('#inviteMode')
+  input.oninput = async () => {
+    const id = input.value
+      .trim()
+      .match(/(?:^|[?&]game=)([a-f0-9]{12})(?:$|[&#])/i)?.[1]
+      ?.toLowerCase()
+    preview.textContent = ''
+    if (!id) return
+    try {
+      const room = await request('preview', { id })
+      if (input.value.toLowerCase().includes(id))
+        preview.textContent =
+          times[room.time].join(' + ') +
+          ' · ' +
+          (room.casual
+            ? 'Casual · Unrated'
+            : 'Rated if both players are signed in')
+    } catch {}
+  }
+  input.oninput()
   $('form').onsubmit = (e) => {
     e.preventDefault()
     const value = $('input').value.trim()
@@ -273,7 +319,8 @@ socket.on('state', (s) => {
 function receive(s) {
   if (id && s.running && !state?.running)
     board.scrollIntoView({ block: 'center' })
-  if (s.result) dialog.close()
+  if (s.result && !$('#reportForm') && !$('#review') && !$('#reportList'))
+    dialog.close()
   if (s.rating && profile?.name === s.players?.[me]?.name)
     profile.elo = s.rating[me]
   const advanced = state && s.moves.length === state.moves.length + 1
@@ -316,7 +363,9 @@ function receive(s) {
     panel.innerHTML =
       '<h2>' +
       icon('link') +
-      'Invite a friend</h2><p>Send this link to your opponent. The clock starts when they join.</p><input aria-label="Invite link" readonly><button class="primary">Copy invite link</button><p>Game code · ' +
+      'Invite a friend</h2><p>' +
+      (s.casual ? 'Casual · Unrated' : 'Rated if both players are signed in') +
+      '<br>Send this link to your opponent. The clock starts when they join.</p><input aria-label="Invite link" readonly><button class="primary">Copy invite link</button><p>Game code · ' +
       id +
       '<br>You’re playing ' +
       names[me] +
@@ -356,11 +405,12 @@ function receive(s) {
         signed(me === 'w' ? s.rating.delta : -s.rating.delta) +
         ')</div>'
       : id &&
+          !s.casual &&
           s.players?.w &&
           s.players?.b &&
           s.players.w.name !== s.players.b.name
         ? '<div class="ratingResult">Rated game</div>'
-        : '') +
+        : '<div class="ratingResult">Casual · Unrated</div>') +
     '<div>' +
     label('clock', 'Moves') +
     '<div class="moves"></div></div><div class="row"><button class="tile" id="turn">' +
@@ -369,6 +419,33 @@ function receive(s) {
     (s.result ? 'New game' : icon('flag') + 'Resign') +
     '</button></div>'
   const list = $('.moves')
+  if (id && !(s.players?.w && s.players?.w.name === s.players?.b?.name)) {
+    const room = id
+    const button = document.createElement('button')
+    button.id = 'report'
+    function update() {
+      button.disabled = reported.has(room)
+      button.innerHTML =
+        icon('flag') + (button.disabled ? 'Reported' : 'Report')
+    }
+    update()
+    button.onclick = () =>
+      reportOpponent({
+        modal,
+        request,
+        toast,
+        id: room,
+        player: s.players?.[other(me)]?.name,
+        done() {
+          reported.add(room)
+          if (id === room && $('#report')) {
+            $('#report').disabled = true
+            $('#report').innerHTML = icon('flag') + 'Reported'
+          }
+        },
+      })
+    $('.ratingResult').append(button)
+  }
   list.innerHTML =
     s.moves
       .map(
@@ -821,5 +898,6 @@ board.onclick = (e) => {
 setup()
 initProfile(modal, toast, (refresh = true) => {
   if (refresh && socket.disconnect) socket.disconnect().connect()
-  draw()
+  if (!id && !state) setup()
+  else draw()
 })

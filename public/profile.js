@@ -1,5 +1,6 @@
 import { icon, avatar } from './art.js'
 import { playerManager } from './admin.js'
+import { inbox } from './reports.js'
 export const signed = (n) => (n > 0 ? '+' + n : String(n))
 const sources = {
   lichess: ['Lichess', 'https://lichess.org/@/'],
@@ -39,7 +40,7 @@ export function badge(user) {
     ? '<span class="awards">' + tags.map(tag).join('') + '</span>'
     : ''
 }
-async function request(action, data = {}) {
+export async function request(action, data = {}) {
   const res = await fetch('/api/account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -293,6 +294,7 @@ export function initProfile(modal, toast, changed) {
     }
   }
   function show(view) {
+    if (view === 'reports') return inbox({ modal, request, admin })
     const signup = view === 'signup',
       login = view === 'login'
     let title, content
@@ -344,7 +346,9 @@ export function initProfile(modal, toast, changed) {
         (profile.role === 'Owner'
           ? '<button type="button" class="tile" data-view="lookup">' +
             icon('crown') +
-            'Manage players</button>'
+            'Manage players</button><button type="button" class="tile" data-view="reports">' +
+            icon('flag') +
+            'Fair-play reports</button>'
           : '') +
         '<button type="button" class="tile" data-view="password">Change password</button><button class="primary">Sign out</button>'
     }

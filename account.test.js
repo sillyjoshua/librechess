@@ -10,7 +10,7 @@ const {
   identity,
   settle,
 } = await import('./accounts.js')
-async function call(body, cookie) {
+async function call(body, cookie, findGame) {
   const r = {
     code: 200,
     setHeader(k, v) {
@@ -27,9 +27,10 @@ async function call(body, cookie) {
   await account(
     {
       method: 'POST',
+      app: { locals: { findGame } },
       headers: { cookie, 'content-type': 'application/json' },
       body,
-      ip: 'local',
+      ip: 'fixture-' + (body.name || 'local'),
     },
     r,
   )
@@ -87,6 +88,58 @@ test('owner-only badge changes, account separation and session invalidation', as
   assert.equal((await identity(change.cookie)).name, name)
   await call({ action: 'logout' }, change.cookie)
   assert.equal(await identity(change.cookie), null)
+})
+test('private reports require a seat, retain the server moves and allow owner review', async () => {
+  const password = randomBytes(24).toString('hex')
+  await createOwner('ReviewOwner', password)
+  const owner = (await call({ action: 'login', name: 'ReviewOwner', password }))
+    .cookie
+  const user = (await call({ action: 'signup', name: 'Reporter', password }))
+    .cookie
+  const id = '888888888888'
+  const game = {
+    running: true,
+    casual: true,
+    players: { w: { name: 'Reporter' }, b: { name: 'Bobby' } },
+    keys: { w: 'white-key', b: 'black-key' },
+    moves: ['e4', 'e5'],
+    time: 6,
+    result: 'White wins on time',
+  }
+  const room = () => game
+  const report = {
+    action: 'report',
+    key: 'white-key',
+    id,
+    reason: 'Bot or engine assistance',
+    note: 'Review this game',
+    player: 'WrongTarget',
+    moves: ['a3'],
+  }
+  assert.equal((await call({ ...report, key: 'wrong' }, user, room)).code, 403)
+  assert.equal((await call(report, undefined, room)).code, 403)
+  assert.equal((await call(report, user, room)).body.sent, true)
+  assert.equal((await call(report, user, room)).body.duplicate, true)
+  assert.equal((await call({ action: 'reports' }, user)).code, 403)
+  const items = (await call({ action: 'reports' }, owner)).body.items
+  assert.equal(items.length, 1)
+  const detail = { action: 'reports', id: items[0].id }
+  const saved = (await call(detail, owner)).body.report
+  assert.deepEqual(saved.moves, ['e4', 'e5'])
+  assert.equal(saved.player, 'Bobby')
+  assert.equal(saved.casual, true)
+  assert.equal(saved.keys, undefined)
+  for (const status of ['Reviewed', 'Open', 'Dismissed']) {
+    assert.equal(
+      (await call({ ...detail, status }, owner)).body.items[0].status,
+      status,
+    )
+  }
+  assert.equal(await settle(id, game), null)
+  assert.equal(
+    (await call({ action: 'profile', name: 'Reporter' })).body.profile.wins,
+    0,
+  )
 })
 test('ratings are paired, idempotent, and separate from profile imports', async () => {
   const password = randomBytes(24).toString('hex')

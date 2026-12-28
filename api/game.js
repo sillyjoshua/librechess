@@ -31,11 +31,11 @@ async function save(id, keys, g, etag) {
     ...(etag ? { allowOverwrite: true, ifMatch: etag } : {}),
   })
 }
-async function action({ event, id, key, move, time, side }, cookie) {
+async function action({ event, id, key, move, time, side, casual }, cookie) {
   if (event === 'create') {
     if (!Number.isInteger(time) || !times[time])
       return error('Invalid time control.')
-    const g = new Game(time, side)
+    const g = new Game(time, side, casual)
     g.players = { [g.host]: await seated(await identity(cookie)) }
     id = randomBytes(6).toString('hex')
     key = token()
@@ -52,7 +52,7 @@ async function action({ event, id, key, move, time, side }, cookie) {
   let color = Object.keys(keys).find((c) => keys[c] === key)
   if (!color && event !== 'join') return expired()
   if (!data.result && (await suspended(data.players))) {
-    const stopped = new Game(data.time, host)
+    const stopped = new Game(data.time, host, data.casual)
     Object.assign(stopped, {
       players: data.players,
       start: data.start,
@@ -70,7 +70,7 @@ async function action({ event, id, key, move, time, side }, cookie) {
   }
   // Reads only need the active clock. Rebuild the complete history for moves
   // so castling, en passant and threefold repetition survive instance changes.
-  const g = new Game(data.time, host)
+  const g = new Game(data.time, host, data.casual)
   g.players = data.players || {}
   g.start = data.start
   g.result = data.result

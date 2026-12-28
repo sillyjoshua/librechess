@@ -15,17 +15,17 @@ export function playerManager({
   refresh,
   toast,
 }) {
-  async function open(name) {
+  async function open(name, returnToReport) {
     modal('Manage player', '<p id="adminLoad">Loading player…</p>')
     const loading = dialog.querySelector('#adminLoad')
     try {
       const result = await request('admin', { section: 'view', name })
-      if (loading.isConnected && dialog.open) show(result)
+      if (loading.isConnected && dialog.open) show(result, returnToReport)
     } catch (e) {
       loading.textContent = e.message
     }
   }
-  function show(data) {
+  function show(data, returnToReport) {
     const { profile: user, ban, revision } = data
     const { name } = user
     function form(title, section, content, fields, submit = 'Save changes') {
@@ -35,7 +35,7 @@ export function playerManager({
         <p role="alert"></p><div class="adminActions"><button type="button" class="tile">Back</button><button class="primary ${section === 'moderation' && !ban ? 'danger' : ''}">${submit}</button></div></form>`,
       )
       const f = dialog.querySelector('form')
-      f.querySelector('.tile').onclick = () => show(data)
+      f.querySelector('.tile').onclick = () => show(data, returnToReport)
       f.onsubmit = async (e) => {
         e.preventDefault()
         const values = Object.fromEntries(new FormData(f))
@@ -50,7 +50,7 @@ export function playerManager({
             fields: changes,
           })
           refresh(result.profile)
-          if (f.isConnected && dialog.open) show(result)
+          if (f.isConnected && dialog.open) show(result, returnToReport)
           toast('Saved changes for ' + name)
         } catch (err) {
           f.querySelector('[role=alert]').textContent = err.message
@@ -180,6 +180,7 @@ export function playerManager({
     ]
     if (user.role !== 'Owner')
       actions.push([ban ? 'Lift ban' : 'Ban for unfair play', moderate])
+    if (returnToReport) actions.push(['Back to report', returnToReport])
     modal(
       'Manage player',
       `<div id="adminPanel"><div class="identity">${avatar(user.picture !== 'raccoon')}<strong>${name}</strong>${badge(user)}</div>

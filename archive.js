@@ -10,6 +10,7 @@ export function archive() {
     'api/account.js',
     'public/profile.js',
     'public/admin.js',
+    'public/reports.js',
     'account.test.js',
     'package.json',
     'package-lock.json',

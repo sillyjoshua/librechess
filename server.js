@@ -32,6 +32,11 @@ app.get('/source.zip', (_, res) => {
   res.attachment('librechess.zip').send(source)
 })
 const rooms = new Map()
+app.locals.findGame = (id) => {
+  const room = rooms.get(id)
+  if (room)
+    return { ...room.game.state(), keys: room.keys, host: room.game.host }
+}
 app.locals.cancelGames = (name) => {
   for (const [id, r] of rooms) {
     if (
@@ -98,12 +103,12 @@ io.on('connection', (socket) => {
     }
     next()
   })
-  socket.on('create', (time, side) => {
+  socket.on('create', (time, side, casual) => {
     if (!Number.isInteger(time) || !times[time]) return
     if (rooms.size >= 2000)
       return socket.emit('problem', 'Server full. Try again later.')
     const id = randomBytes(6).toString('hex'),
-      game = new Game(time, side)
+      game = new Game(time, side, casual)
     const r = { id, game, keys: { [game.host]: token() }, updated: Date.now() }
     game.players = { [game.host]: socket.data.profile }
     rooms.set(id, r)

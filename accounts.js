@@ -24,10 +24,13 @@ function publicInfo(u) {
   return info
 }
 const ledger = Symbol('ratings')
+const reports = Symbol('reports')
 const key = (name) =>
-  name === ledger
-    ? 'ratings/elo.json'
-    : 'accounts/' + name.toLowerCase() + '.json'
+  name === reports
+    ? 'moderation/reports.json'
+    : name === ledger
+      ? 'ratings/elo.json'
+      : 'accounts/' + name.toLowerCase() + '.json'
 let local
 async function database() {
   if (process.env.VERCEL) throw new Error('Private storage is required')
@@ -41,7 +44,7 @@ async function database() {
   return local
 }
 async function read(name) {
-  if (name !== ledger && !valid(name)) return null
+  if (name !== ledger && name !== reports && !valid(name)) return null
   if (cloud) {
     const file = await get(key(name), { access: 'private', useCache: false })
     if (!file) return null
@@ -93,7 +96,7 @@ export async function seated(player) {
 }
 // Commit both sides and the game receipt in a single conditional write.
 export async function settle(id, game) {
-  if (game.result === aborted) return null
+  if (game.casual || game.result === aborted) return null
   const { w, b } = game.players || {}
   if (!game.result || !w || !b || w.name.toLowerCase() === b.name.toLowerCase())
     return null
@@ -391,6 +394,99 @@ function throttled(ip) {
     limits.set(ip, { count: 0, until: now + 60000 })
   return ++limits.get(ip).count > 12
 }
+async function findGame(req, id) {
+  if (typeof id !== 'string' || !/^[a-f0-9]{12}$/.test(id)) return null
+  if (!cloud) return req.app?.locals?.findGame?.(id)
+  const file = await get('rooms/' + id + '.json', {
+    access: 'private',
+    useCache: false,
+  })
+  if (!file) return null
+  const room = await new Response(file.stream).json()
+  return Date.now() - room.updated > 3600000 ? null : room
+}
+
+async function reportBook() {
+  return (await read(reports)) ?? { user: { items: [] } }
+}
+// Only a room seat can file a report. Names and moves come from the server.
+async function reportGame(req, res, fail) {
+  const { id, key: seat, reason, note } = req.body
+  if (
+    !reasons.includes(reason) ||
+    typeof note !== 'string' ||
+    note.length > 700
+  )
+    return fail('Select a reason and keep notes under 701 characters.')
+  const ip = process.env.VERCEL ? req.headers['x-real-ip'] : req.ip
+  if (throttled('report:' + ip))
+    return fail('Please wait a minute before reporting again.', 429)
+  const room = await findGame(req, id)
+  if (!room?.running || !seat || typeof seat !== 'string')
+    return fail('Game unavailable.', 404)
+  const color = ['w', 'b'].find((c) => room.keys[c] === seat)
+  if (!color) return fail('Only a player in this game can report it.', 403)
+  const reporter = room.players[color]?.name ?? null
+  const player = room.players[color === 'w' ? 'b' : 'w']?.name ?? null
+  const current = await identity(req.headers.cookie)
+  if (reporter && reporter !== current?.name)
+    return fail('Sign in with the account that played this game.', 403)
+  if (player && (player === reporter || player === current?.name))
+    return fail('You cannot report yourself.')
+  const report = {
+    id: id + '-' + color,
+    game: id,
+    color,
+    reporter,
+    player,
+    reason,
+    note: note.trim(),
+    moves: room.moves,
+    time: room.time,
+    result: room.result,
+    casual: room.casual || !reporter || !player,
+    created: Date.now(),
+    status: 'Open',
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await reportBook()
+    if (row.user.items.some((r) => r.id === report.id))
+      return res.json({ sent: true, duplicate: true })
+    row.user.items.unshift(report)
+    try {
+      await write(row, reports)
+      return res.json({ sent: true })
+    } catch (e) {
+      if (attempt === 3) throw e
+    }
+  }
+}
+
+async function review(req, res, fail, user) {
+  if (user.role !== 'Owner')
+    return fail('Only the owner can review reports.', 403)
+  const row = await reportBook()
+  const { id, status } = req.body
+  if (id !== undefined) {
+    const item = row.user.items.find((r) => r.id === id)
+    if (!item) return fail('Report not found.', 404)
+    if (status === undefined) return res.json({ report: item })
+    if (!['Open', 'Reviewed', 'Dismissed'].includes(status))
+      return fail('Unknown report status.')
+    item.status = status
+    item.updated = Date.now()
+    await write(row, reports)
+  }
+  return res.json({
+    items: row.user.items.map(({ id, player, reason, created, status }) => ({
+      id,
+      player,
+      reason,
+      created,
+      status,
+    })),
+  })
+}
 export default async function account(req, res) {
   res.setHeader('Cache-Control', 'private, no-store')
   const fail = (problem, status = 400) => res.status(status).json({ problem })
@@ -402,6 +498,15 @@ export default async function account(req, res) {
     return fail('Use this site to sign in.', 403)
   const { action, name, password, current } = req.body || {}
   try {
+    if (action === 'report') return await reportGame(req, res, fail)
+    if (action === 'preview') {
+      const room = await findGame(req, req.body.id)
+      if (!room || room.running) return fail('Game unavailable.', 404)
+      return res.json({
+        casual: room.casual || !room.players?.[room.host],
+        time: room.time,
+      })
+    }
     if (action === 'me')
       return res.json({
         profile: await seated(await identity(req.headers.cookie)),
@@ -450,6 +555,7 @@ export default async function account(req, res) {
         return res.json({ profile: null })
       }
       if (!row) return fail('Please sign in again.', 401)
+      if (action === 'reports') return await review(req, res, fail, row.user)
       if (action === 'admin') return await moderate(req, res, fail, row.user)
       if (['bio', 'import', 'unlink'].includes(action)) {
         const { provider, handle, bio } = req.body

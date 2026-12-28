@@ -114,52 +114,130 @@ function analyze(moves, progress, done, fail) {
   return stop
 }
 
+function setupMittens(card) {
+  const cat = card.querySelector('[title="Mittens"] img')
+  const original = cat.src
+  const transformed = new Image()
+  transformed.src = '/evil-mittens.png'
+  const stage = document.createElement('div')
+  stage.className = 'laserScene'
+  stage.setAttribute('aria-hidden', 'true')
+  let previous,
+    timer,
+    run = 0
+  return async (name) => {
+    if (name === previous) return
+    const fire = name === 'Mittens' && previous === 'Evil Levy'
+    previous = name
+    const current = ++run
+    clearTimeout(timer)
+    stage.remove()
+    cat.src = original
+    if (!fire) return
+    try {
+      await transformed.decode()
+    } catch {
+      return
+    }
+    if (current !== run || !card.isConnected) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cat.src = transformed.src
+      return
+    }
+    stage.innerHTML = `<svg viewBox="0 0 260 94">
+      <defs>
+        <clipPath id="catMask"><circle cx="46" cy="47" r="37"/></clipPath>
+        <clipPath id="levyMask"><circle cx="214" cy="47" r="37"/></clipPath>
+      </defs>
+      <g clip-path="url(#catMask)">
+        <image href="/mittens.png" x="9" y="10" width="74" height="74"/>
+        <image class="changedCat" href="/evil-mittens.png" x="9" y="10" width="74" height="74" preserveAspectRatio="xMidYMid slice"/>
+      </g>
+      <image href="/evil-levy.png" clip-path="url(#levyMask)" x="177" y="10" width="74" height="74"/>
+      <g class="laserEyes" fill="white" stroke="#ff173b" stroke-width="2">
+        <circle cx="207" cy="37" r="3"/><circle cx="222" cy="37" r="3"/>
+      </g>
+      <g class="laserBeams" stroke-linecap="round" fill="none">
+        <path d="M207 37L37 46 M222 37L56 52" stroke="#ff153e" stroke-width="5"/>
+        <path d="M207 37L37 46 M222 37L56 52" stroke="white" stroke-width="1.6"/>
+      </g>
+      <circle class="laserHit" cx="46" cy="47" r="38" fill="#fff3ed"/>
+    </svg>`
+    card.querySelector('.coachPicks').after(stage)
+    timer = setTimeout(() => {
+      cat.src = transformed.src
+    }, 570)
+  }
+}
+
 let cancel
 export function stopReview() {
   cancel?.()
   cancel = null
 }
-export function review(anchor, moves, side) {
+export function currentCoach() {
+  return (
+    coaches.find((c) => c.name === localStorage.getItem('coach')) || coaches[0]
+  )
+}
+export function coachPicker(card, changed) {
+  card.insertAdjacentHTML(
+    'afterbegin',
+    '<div class="coachPicks">' +
+      coaches
+        .map(
+          ({ name, focus, portrait }) =>
+            '<button title="' +
+            name +
+            '">' +
+            (portrait
+              ? '<img alt="" src="' + portrait + '">' + name
+              : name.split(' ')[0] + '<small>' + focus + '</small>') +
+            '</button>',
+        )
+        .join('') +
+      '</div><small class="coachCredit">Unofficial fan modes &middot; Stockfish analysis</small>',
+  )
+  const selectCoach = setupMittens(card)
+  const buttons = card.querySelectorAll('.coachPicks button')
+  const mark = (coach) =>
+    buttons.forEach((button, i) =>
+      button.setAttribute('aria-pressed', coaches[i] === coach),
+    )
+  mark(currentCoach())
+  buttons.forEach(
+    (button, i) =>
+      (button.onclick = () => {
+        const coach = coaches[i]
+        selectCoach(coach.name)
+        localStorage.setItem('coach', coach.name)
+        mark(coach)
+        changed(coach)
+      }),
+  )
+}
+export function review(anchor, moves, side, challenge, onChange) {
   stopReview()
   const card = document.createElement('section')
   card.id = 'coach'
   anchor.before(card)
-  let choice = Math.max(
-    0,
-    coaches.findIndex(({ name }) => name === localStorage.getItem('coach')),
-  )
+  let coach = currentCoach()
   let color = side || 'w',
     rows,
     count = 0,
     failed = false
   card.innerHTML =
-    '<div class="coachPicks">' +
-    coaches
-      .map(
-        ({ name, focus, portrait }) =>
-          '<button title="' +
-          name +
-          '">' +
-          (portrait
-            ? '<img alt="" src="' + portrait + '">' + name
-            : name.split(' ')[0] + '<small>' + focus + '</small>') +
-          '</button>',
-      )
-      .join('') +
-    '</div><small class="coachCredit">Unofficial fan modes &middot; Stockfish analysis</small><div class="coachLine"><strong></strong><output></output></div><p></p><div class="coachLine"><small></small><button class="switchSide"></button></div>'
-  const buttons = card.querySelectorAll('.coachPicks button')
+    '<div class="coachLine"><strong></strong><output></output></div><p></p><div class="coachLine"><small></small><button class="switchSide"></button></div><button class="tile playCoach"></button>'
   const change = card.querySelector('.switchSide')
-  buttons.forEach(
-    (button, i) =>
-      (button.onclick = () => {
-        choice = i
-        localStorage.setItem('coach', coaches[i].name)
-        render()
-      }),
-  )
+  const play = card.querySelector('.playCoach')
+  play.onclick = () => challenge(coach)
+  coachPicker(card, (selected) => {
+    coach = selected
+    onChange()
+    render()
+  })
   function render() {
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === choice))
-    const coach = coaches[choice]
+    play.textContent = 'Play ' + coach.name
     card.querySelector('strong').textContent = coach.name
     const out = card.querySelector('output'),
       p = card.querySelector('p'),

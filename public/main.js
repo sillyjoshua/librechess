@@ -3,7 +3,7 @@ import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
 import { initProfile, profile, badge, signed, request } from './profile.js'
 import { reportOpponent } from './reports.js'
-import { review, stopReview } from './coaches.js'
+import { review, stopReview, currentCoach, coachPicker } from './coaches.js'
 const $ = (s) => document.querySelector(s),
   panel = $('aside'),
   board = $('#board'),
@@ -51,6 +51,7 @@ const bots = [
   { name: 'Atlas', level: 'Expert', elo: 3190, depth: 18, ms: 1100 },
 ]
 let strength = 3,
+  opponentCoach,
   engine,
   engineTimeout,
   search
@@ -77,6 +78,47 @@ function modal(title, content) {
     content
   $('.close').onclick = () => dialog.close()
   dialog.showModal()
+}
+function coachLabel() {
+  $('#coachMenu').textContent = 'Coach · ' + currentCoach().name + '  ›'
+}
+coachLabel()
+function challenge(coach) {
+  if (search || (state && !state.result) || (id && !state)) return
+  dialog.close()
+  mode = 1
+  opponentCoach = coach
+  reset()
+  panel.scrollIntoView({ block: 'nearest' })
+}
+$('#coachMenu').onclick = () => {
+  if ($('#coach')) {
+    $('#coach').scrollIntoView({ block: 'center' })
+    $('#coach [aria-pressed="true"]').focus({ preventScroll: true })
+    return
+  }
+  const busy = search || state || id || $('#start')?.disabled
+  modal(
+    'Choose your coach',
+    '<div id="coachOptions"></div><p>Choose who reviews your next result. ' +
+      (busy
+        ? 'Your game continues while this menu is open.'
+        : 'Play your coach with any Stockfish difficulty.') +
+      '</p>' +
+      (busy ? '' : '<button class="primary playCoach"></button>') +
+      '<button class="tile" id="coachDone">Done</button>',
+  )
+  const play = $('dialog .playCoach')
+  function update(coach) {
+    coachLabel()
+    if (play) play.textContent = 'Play ' + coach.name
+  }
+  const options = $('#coachOptions')
+  coachPicker(options, update)
+  dialog.addEventListener('close', () => options.remove(), { once: true })
+  update(currentCoach())
+  if (play) play.onclick = () => challenge(currentCoach())
+  $('#coachDone').onclick = () => dialog.close()
 }
 function soundIcon() {
   $('#sound').innerHTML = icon(sound ? 'sound' : 'mute')
@@ -159,6 +201,7 @@ function label(i, t) {
   return '<div class="label">' + icon(i) + t + '</div>'
 }
 function setup() {
+  coachLabel()
   panel.innerHTML =
     '<div class="gameHeading"><h2>' +
     icon('swords') +
@@ -199,15 +242,18 @@ function setup() {
           'levels',
           bots.map(
             (bot) =>
-              bot.name +
+              (opponentCoach ? bot.level : bot.name) +
               '<small>' +
-              bot.level +
+              (opponentCoach ? 'Level ' + (bots.indexOf(bot) + 1) : bot.level) +
               '</small><span>' +
               bot.elo +
               ' Elo</span>',
           ),
           strength,
         ) +
+        (opponentCoach
+          ? '<button class="join" id="regularBots">Switch to regular bots</button>'
+          : '') +
         '<div class="botNote">Elo targets are approximate. Strength varies with device speed and search limits.</div>' +
         '</div>'
       : '') +
@@ -232,15 +278,26 @@ function setup() {
       ? icon('swords') + 'Find a match'
       : mode === 0
         ? icon('link') + 'Create invite link'
-        : icon('swords') + 'Start game') +
+        : icon('swords') +
+          (mode === 1 && opponentCoach
+            ? 'Play ' + opponentCoach.name
+            : 'Start game')) +
     '</button><button class="join" id="join">' +
     icon('arrow') +
     'Join a game</button></div>'
+  if ($('#regularBots'))
+    $('#regularBots').onclick = () => {
+      opponentCoach = null
+      setup()
+    }
   for (const group of ['modes', 'times', 'sides', 'levels'])
     document.querySelectorAll('.' + group + ' button').forEach(
       (el, i) =>
         (el.onclick = () => {
-          if (group === 'modes') mode = i
+          if (group === 'modes') {
+            mode = i
+            opponentCoach = null
+          }
           if (group === 'times') time = i
           if (group === 'sides') side = i
           if (group === 'levels') strength = i
@@ -521,7 +578,14 @@ function receive(s) {
     (s.result ? 'New game' : icon('flag') + 'Resign') +
     '</button></div>'
   const list = $('.moves')
-  if (s.result) review(list.parentElement, s.moves, mode === 2 ? null : me)
+  if (s.result)
+    review(
+      list.parentElement,
+      s.moves,
+      mode === 2 ? null : me,
+      challenge,
+      coachLabel,
+    )
   if (id && !(s.players?.w && s.players?.w.name === s.players?.b?.name)) {
     const room = id
     const button = document.createElement('button')
@@ -731,7 +795,10 @@ function draw(animate = false) {
         : mine
           ? 'You'
           : mode === 1
-            ? bots[strength].name + ' · ≈' + bots[strength].elo + ' Elo'
+            ? (opponentCoach?.name ?? bots[strength].name) +
+              ' · ≈' +
+              bots[strength].elo +
+              ' Elo'
             : 'Opponent'
     const player = id
       ? state?.players?.[c]
@@ -739,7 +806,11 @@ function draw(animate = false) {
         ? profile
         : null
     el.innerHTML =
-      avatar(player?.picture ? player.picture === 'fox' : mine) +
+      (mode === 1 && !mine && opponentCoach?.portrait
+        ? '<img class="avatar coachAvatar" alt="" src="' +
+          opponentCoach.portrait +
+          '">'
+        : avatar(player?.picture ? player.picture === 'fox' : mine)) +
       '<div class="playerIdentity">' +
       (player
         ? '<button class="playerName" data-player="' +

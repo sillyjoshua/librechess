@@ -23,6 +23,7 @@ export function archive() {
     'public/coaches.js',
     'public/mittens.png',
     'public/evil-levy.png',
+    'public/evil-mittens.png',
     'public/game.js',
     'public/art.js',
     'public/style.css',

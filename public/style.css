@@ -189,7 +189,7 @@ main {
 .player:first-child {
   padding-bottom: var(--m);
 }
-.player:last-child {
+#board + .player {
   padding-top: var(--m);
 }
 .avatar {
@@ -586,7 +586,7 @@ dialog[open] {
   .player:first-child {
     padding-bottom: 8px;
   }
-  .player:last-child {
+  #board + .player {
     padding-top: 8px;
   }
   main {
@@ -1306,6 +1306,29 @@ aside:has(#coach) {
 aside:has(#coach) .moves {
   height: clamp(80px, calc(var(--size) - 510px), 190px);
 }
+#coachMenu {
+  margin: 4px auto 0;
+  padding: 0 16px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.coachAvatar {
+  border-radius: 50%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+#coachOptions {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+#coachOptions .coachPicks button {
+  background: var(--tile);
+}
+#coachDone {
+  width: 100%;
+  margin-top: 8px;
+}
 #coach {
   display: grid;
   gap: 10px;
@@ -1343,6 +1366,67 @@ aside:has(#coach) .moves {
   height: 36px;
   border-radius: 50%;
   object-fit: cover;
+}
+.laserScene {
+  background: radial-gradient(ellipse, #501323, #160d17 75%);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.laserScene svg {
+  display: block;
+  width: 100%;
+  max-width: 330px;
+  margin: auto;
+}
+.laserEyes,
+.laserBeams {
+  filter: drop-shadow(0 0 4px #ff002f);
+  opacity: 0;
+  animation: laserPulse 920ms ease-out;
+}
+.laserBeams {
+  transform-origin: 214px 37px;
+  animation: laserBolt 640ms 320ms ease-out both;
+}
+.laserHit {
+  opacity: 0;
+  animation: laserPulse 450ms 470ms ease-out;
+}
+.changedCat {
+  animation: catSwap 570ms steps(1, end);
+}
+@keyframes laserPulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  65% {
+    opacity: 1;
+  }
+}
+@keyframes laserBolt {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  25%,
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes catSwap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .coachPicks small,
 .coachCredit {

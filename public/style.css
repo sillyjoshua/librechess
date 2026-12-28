@@ -651,6 +651,10 @@ dialog[open] {
   color: #ffb2ac;
   background: #682b30;
 }
+.award.libremaster {
+  color: #8ceacb;
+  background: #184c40;
+}
 .award {
   display: inline-flex;
   align-items: center;

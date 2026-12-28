@@ -52,7 +52,7 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 Guest play stays available. Use the account button to register a username and a 15–128 character password. Names are case-insensitive. Save your password as there is no email recovery. Sign in before creating or joining a game. Names and badges are recorded when a player takes a seat. Badge changes apply to new games. Sign out on shared devices. Sessions expire after 30 days, and changing your password signs out other devices.
 
-In Account → Manage players → Badges, the owner can independently select Grandmaster (red), Developer (blue), and VVVIP (gold). VVVIP means Very, Very, Very Important Person. Clear a checkbox to remove that badge. Verify titles before granting them. The purple Owner badge is automatic and cannot be granted through this menu.
+In Account → Manage players → Badges, the owner can independently select Grandmaster (red), LibreMaster (mint green), Developer (blue), and VVVIP (gold). LIM stands for LibreMaster, a community title awarded by the server owner. VVVIP means Very, Very, Very Important Person. Clear a checkbox to remove that badge. Verify titles before granting them. The purple Owner badge is automatic and cannot be granted through this menu.
 
 ### Profile management and fair play
 

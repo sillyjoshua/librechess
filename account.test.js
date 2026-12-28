@@ -57,7 +57,7 @@ test('owner-only badge changes, account separation and session invalidation', as
   )
   const grant = {
     action: 'badges',
-    badges: ['Grandmaster', 'Developer', 'VVVIP'],
+    badges: ['Grandmaster', 'LibreMaster', 'Developer', 'VVVIP'],
     name,
   }
   assert.equal((await call(grant)).code, 401)

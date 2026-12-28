@@ -14,6 +14,7 @@ export let profile = null
 const labels = {
   Owner: 'Owner',
   Grandmaster: 'GM',
+  LibreMaster: 'LIM',
   Developer: 'Dev',
   VVVIP: 'VVVIP',
 }
@@ -239,7 +240,7 @@ export function initProfile(modal, toast, changed) {
     if (player) openPlayer(player.dataset.player)
   })
   function manage(target) {
-    const choices = ['Grandmaster', 'Developer', 'VVVIP']
+    const choices = Object.keys(labels).filter(name => name !== 'Owner')
     modal(
       'Manage badges',
       '<form id="auth"><div class="identity">' +
@@ -254,6 +255,7 @@ export function initProfile(modal, toast, changed) {
               '<span>' +
               {
                 Grandmaster: 'Grandmaster',
+                LibreMaster: 'LibreMaster',
                 Developer: 'Developer',
                 VVVIP: 'Special recognition',
               }[name] +

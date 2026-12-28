@@ -10,7 +10,7 @@ const random = () => randomBytes(32).toString('hex')
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 const valid = (name) =>
   typeof name === 'string' && /^[a-zA-Z0-9_]{3,18}$/.test(name)
-const awards = ['Grandmaster', 'Developer', 'VVVIP']
+const awards = ['Grandmaster', 'LibreMaster', 'Developer', 'VVVIP']
 // Legacy roles displayed a gold VVVIP alongside the title. Preserve both.
 function publicInfo(u) {
   const role = u.role === 'Owner' ? 'Owner' : null

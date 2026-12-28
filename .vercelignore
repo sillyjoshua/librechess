@@ -4,3 +4,4 @@ screenshots
 .env*
 *.log
 .git
+*.sqlite*

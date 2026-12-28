@@ -57,6 +57,7 @@ export class Game {
       result: this.result,
       time: this.time,
       running: !!this.start,
+      players: this.players,
     }
   }
 }

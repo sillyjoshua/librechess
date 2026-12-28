@@ -1,6 +1,7 @@
 import { Chess, SQUARES } from 'chess.js'
 import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
+import { initProfile, profile, badge } from './profile.js'
 const $ = (s) => document.querySelector(s),
   panel = $('aside'),
   board = $('#board'),
@@ -501,9 +502,17 @@ function draw(animate = false) {
           : mode === 1
             ? 'Computer'
             : 'Opponent'
+    const player = id
+      ? state?.players?.[c]
+      : mine && mode !== 2
+        ? profile
+        : null
     el.innerHTML =
       avatar(mine) +
-      name +
+      '<span class="playerName">' +
+      (player?.name || name) +
+      '</span>' +
+      badge(player?.role) +
       (i
         ? '<button title="Draw arrows" aria-label="Draw arrows" aria-pressed="' +
           arrowMode +
@@ -787,3 +796,7 @@ board.onclick = (e) => {
   if (e.detail === 0) choose(e.target.closest('button').dataset.sq)
 }
 setup()
+initProfile(modal, toast, (refresh = true) => {
+  if (refresh && socket.disconnect) socket.disconnect().connect()
+  draw()
+})

@@ -604,6 +604,129 @@ dialog[open] {
     width: 22px;
   }
 }
+#account {
+  background: var(--tile);
+  color: var(--text);
+  margin-left: var(--s);
+}
+#account span,
+.playerName {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#account span {
+  max-width: 136px;
+}
+#account .icon:last-child,
+.vvvip,
+.identity .icon {
+  color: #ffce70;
+}
+.vvvip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: #4b3921;
+  white-space: nowrap;
+  font-size: 12px;
+  letter-spacing: 0.25px;
+  font-weight: 850;
+}
+.vvvip .icon {
+  width: 16px;
+  height: 16px;
+  fill-opacity: 0.4;
+}
+.vvvip b {
+  font-weight: 650;
+  color: #ffe4b6;
+}
+.identity {
+  font-size: 19px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+#auth label {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+#auth input {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 16px;
+}
+#auth p {
+  font-size: 14px;
+}
+#auth [role='alert']:not(:empty) {
+  margin: 12px 0 0;
+  color: #ffce70;
+}
+#auth [role='alert']:empty {
+  display: none;
+}
+.roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.roles .tile {
+  margin: 0;
+}
+.player .clock,
+.player .avatar,
+#annotate,
+.vvvip {
+  flex-shrink: 0;
+}
+@media (max-width: 960px) {
+  #status {
+    display: none;
+  }
+  #sound {
+    margin-left: auto;
+  }
+}
+@media (max-width: 740px) {
+  #account {
+    padding: 8px;
+    min-height: 36px;
+    margin-left: 0;
+  }
+  #account span,
+  #account .icon:last-child,
+  .player .vvvip b {
+    display: none;
+  }
+  .player {
+    gap: 6px;
+  }
+  .player .vvvip {
+    font-size: 10px;
+    padding: 3px 5px;
+    gap: 2px;
+  }
+  .player .vvvip .icon {
+    width: 12px;
+    height: 12px;
+  }
+  #host {
+    font-size: 0;
+    gap: 0;
+  }
+  #host .icon {
+    display: block;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 0.05s !important;

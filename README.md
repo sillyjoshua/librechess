@@ -48,6 +48,18 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 [Render's free plan](https://render.com/docs/free) has usage limits and idle spin-down. A restart, spin-down or deployment clears all rooms. Hosting, bandwidth, electricity and domain costs depend on the host.
 
+## Accounts and VVVIP
+
+Guest play stays available. Use the account button to register a username and a 15–128 character password. Names are case-insensitive. Save your password as there is no email recovery. Sign in before creating or joining a game. Names and badges are recorded when a player takes a seat. Badge changes apply to new games. Sign out on shared devices. Sessions expire after 30 days, and changing your password signs out other devices.
+
+VVVIP means Very, Very, Very Important Person. The gold badge identifies the instance owner and people they designate. In Account → Manage VVVIP, the owner can enter an existing username and select Grandmaster, Developer, VVVIP or Remove. Verify titles yourself before granting them. Badges are cosmetic. Only the server operator can create owner accounts.
+
+### Hosting accounts
+
+Before opening registration, run `node owner.js YourName` on the host to create an owner with an unused name. The script writes an initial password file to the current user's home directory. Change the password in Account and delete that file. On Vercel use `vercel env pull .env.production.local --environment production` and `node --env-file=.env.production.local owner.js YourName cloud` on a trusted computer linked to the project. Remove the local environment file afterwards. Never publish the database, environment files, or initial passwords.
+
+Vercel stores accounts in the connected private Blob store separately from temporary games. Home servers use SQLite in accounts.sqlite by default. Set ACCOUNT_DB to a persistent writable path. Back up the database privately. On free Render instances, local accounts can disappear when the filesystem resets. Use persistent storage for lasting accounts. Serve the site over HTTPS for internet sign-ins.
+
 ## Play
 
 - Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
@@ -56,7 +68,7 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 Choose a clock and color, then create an invite. The first visitor to join takes the open seat. Keep the link private. Use separate browser profiles or devices for two players. Reopening the same room URL in the same browser restores your seat using local storage. Clocks keep running while disconnected. Unjoined rooms expire after an hour. Local games and computer games end on refresh.
 
-Click two squares or drag. A clock such as 3 + 2 gives each player three minutes and adds two seconds per move. Repetition and fifty-move draws are automatic. A flag awards a win to the other player. This is for casual play. There are no accounts, tournament adjudication, persistent ratings or anti-cheat service.
+Click two squares or drag. A clock such as 3 + 2 gives each player three minutes and adds two seconds per move. Repetition and fifty-move draws are automatic. A flag awards a win to the other player. This is for casual play without tournament adjudication, persistent ratings or an anti-cheat service.
 
 ## Development and licensing
 

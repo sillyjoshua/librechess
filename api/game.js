@@ -1,6 +1,7 @@
 import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob'
 import { randomBytes } from 'node:crypto'
 import { Game, times, other } from '../public/game.js'
+import { identity } from '../accounts.js'
 
 const token = () => randomBytes(24).toString('hex')
 const path = (id) => 'rooms/' + id + '.json'
@@ -10,6 +11,7 @@ const options = { access: 'private' }
 async function save(id, keys, g, etag) {
   const data = {
     keys,
+    players: g.players,
     host: g.host,
     start: g.start,
     ...g.state(),
@@ -22,11 +24,12 @@ async function save(id, keys, g, etag) {
     ...(etag ? { allowOverwrite: true, ifMatch: etag } : {}),
   })
 }
-async function action({ event, id, key, move, time, side }) {
+async function action({ event, id, key, move, time, side }, cookie) {
   if (event === 'create') {
     if (!Number.isInteger(time) || !times[time])
       return error('Invalid time control.')
     const g = new Game(time, side)
+    g.players = { [g.host]: await identity(cookie) }
     id = randomBytes(6).toString('hex')
     key = token()
     await save(id, { [g.host]: key }, g)
@@ -48,6 +51,7 @@ async function action({ event, id, key, move, time, side }) {
   // Reads only need the active clock. Rebuild the complete history for moves
   // so castling, en passant and threefold repetition survive instance changes.
   const g = new Game(data.time, host)
+  g.players = data.players || {}
   g.start = data.start
   g.result = data.result
   g.ms = data.ms
@@ -56,6 +60,7 @@ async function action({ event, id, key, move, time, side }) {
   if (!color) {
     if (g.start) return error('Both seats are taken.')
     color = other(host)
+    g.players[color] = await identity(cookie)
     keys[color] = key = token()
     g.start = Date.now()
     changed = true
@@ -102,10 +107,10 @@ export default async function handler(req, res) {
     )
   try {
     try {
-      return res.json(await action(body))
+      return res.json(await action(body, req.headers.cookie))
     } catch (e) {
       if (!(e instanceof BlobPreconditionFailedError)) throw e
-      return res.json(await action(body))
+      return res.json(await action(body, req.headers.cookie))
     }
   } catch (e) {
     console.error('Room storage error', e.name, e.statusCode)

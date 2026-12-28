@@ -3,12 +3,14 @@ import { createServer } from 'node:http'
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { archive } from './archive.js'
+import account, { identity } from './accounts.js'
 import { Game, times, other } from './public/game.js'
 
 const app = express(),
   http = createServer(app)
 const io = new Server(http, { maxHttpBufferSize: 4096 })
 app.use(express.static('public'))
+app.post('/api/account', express.json({ limit: '4kb' }), account)
 for (const [url, file] of Object.entries({
   '/chess.js': 'chess.js/dist/esm/chess.js',
   '/font.woff2':
@@ -28,6 +30,14 @@ function sync(room) {
   room.game.tick()
   io.to(room.id).emit('state', room.game.state())
 }
+io.use(async (socket, next) => {
+  try {
+    socket.data.profile = await identity(socket.request.headers.cookie)
+    next()
+  } catch {
+    next(new Error('Could not load profile'))
+  }
+})
 io.on('connection', (socket) => {
   let room,
     color,
@@ -55,6 +65,7 @@ io.on('connection', (socket) => {
     const id = randomBytes(6).toString('hex'),
       game = new Game(time, side)
     const r = { id, game, keys: { [game.host]: token() }, updated: Date.now() }
+    game.players = { [game.host]: socket.data.profile }
     rooms.set(id, r)
     seat(r, game.host)
   })
@@ -65,6 +76,7 @@ io.on('connection', (socket) => {
     if (!c) {
       if (r.game.start) return socket.emit('problem', 'Both seats are taken.')
       c = other(r.game.host)
+      r.game.players[c] = socket.data.profile
       r.keys[c] = token()
       r.updated = r.game.start = Date.now()
     }

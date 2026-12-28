@@ -5,6 +5,11 @@ import { zipSync } from 'fflate'
 export function archive() {
   const files = [
     'server.js',
+    'accounts.js',
+    'owner.js',
+    'api/account.js',
+    'public/profile.js',
+    'account.test.js',
     'package.json',
     'package-lock.json',
     'README.md',
@@ -28,8 +33,12 @@ export function archive() {
   return Buffer.from(
     zipSync({
       ...Object.fromEntries(files.map((f) => [f, readFileSync(f)])),
-      '.gitignore': Buffer.from('node_modules/\n.env*\nscreenshots/\n*.log\n.vercel\ndist/\n'),
-      '.vercelignore': Buffer.from('node_modules\ndist\nscreenshots\n.env*\n*.log\n.git\n'),
+      '.gitignore': Buffer.from(
+        'node_modules/\n.env*\nscreenshots/\n*.log\n.vercel\ndist/\n*.sqlite*\n',
+      ),
+      '.vercelignore': Buffer.from(
+        'node_modules\ndist\nscreenshots\n.env*\n*.log\n.git\n*.sqlite*\n',
+      ),
     }),
   )
 }

@@ -1,4 +1,9 @@
-import { icon } from './art.js'
+import { icon, avatar } from './art.js'
+export const signed = (n) => (n > 0 ? '+' + n : String(n))
+const sources = {
+  lichess: ['Lichess', 'https://lichess.org/@/'],
+  chesscom: ['Chess.com', 'https://www.chess.com/member/'],
+}
 
 const $ = (s) => document.querySelector(s)
 const account = $('#account')
@@ -61,6 +66,147 @@ function password(label, name, auto) {
 }
 export function initProfile(modal, toast, changed) {
   let revision = 0
+  async function openPlayer(name) {
+    modal('Player profile', '<p id="loadingProfile">Loading profile…</p>')
+    const loading = $('#loadingProfile')
+    try {
+      const result = await request('profile', { name })
+      if (loading.isConnected && dialog.open) render(result.profile)
+    } catch (e) {
+      loading.textContent = e.message
+    }
+  }
+  function render(user) {
+    const mine = user.name === profile?.name
+    if (mine) profile.elo = user.elo
+    const total = user.wins + user.draws + user.losses
+    const stats = [
+      ['Elo', user.elo],
+      ['Wins', user.wins],
+      ['Draws', user.draws],
+      ['Losses', user.losses],
+    ]
+    const ratings = Object.entries(sources)
+      .map(([provider, [title, url]]) => {
+        const data = user.external[provider]
+        if (!data && !mine) return ''
+        return `<section class="provider">
+        <div class="providerTitle"><strong>${title}</strong>${data ? '<a target="_blank" rel="noopener noreferrer" href="' + url + data.handle + '">@' + data.handle + ' ↗</a>' : ''}</div>
+        ${
+          data
+            ? '<div class="externalNumbers">' +
+              Object.entries(data.values)
+                .map(
+                  ([type, elo]) =>
+                    '<span>' + type + ' <b>' + elo + '</b></span>',
+                )
+                .join('') +
+              '</div><small>' +
+              (data.browser ? 'Unverified browser import · ' : 'Updated ') +
+              new Date(data.date).toLocaleDateString() +
+              '</small>'
+            : ''
+        }
+        ${mine ? '<form data-provider="' + provider + '"><input required aria-label="' + title + ' username" placeholder="' + title + ' username" maxlength="50" value="' + (data?.handle || '') + '"><button class="tile">' + (data ? 'Refresh' : 'Import') + '</button>' + (data ? '<button type="button" title="Remove ' + title + '" aria-label="Remove ' + title + '">' + icon('close') + '</button>' : '') + '</form>' : ''}
+      </section>`
+      })
+      .join('')
+    modal(
+      'Player profile',
+      `<div id="playerProfile">
+      <div class="identity">${avatar(true)}<strong>${user.name}</strong>${badge(user.role)}</div>
+      <p id="biography"></p>
+      ${mine ? '<form id="editBio" hidden><input maxlength="180" aria-label="Bio" placeholder="Write a short public bio"><button class="tile">Save</button></form>' : ''}
+      <div class="profileTools">${mine ? '<button id="bioToggle">Edit bio</button>' : ''}<button id="shareProfile">${icon('link')}Copy link</button></div>
+      <h3>LibreChess <small>${total} rated ${total === 1 ? 'game' : 'games'}</small></h3>
+      <div class="scoreGrid">${stats.map(([k, n]) => '<div><strong>' + n + '</strong>' + k + '</div>').join('')}</div>
+      ${ratings ? '<h3>External ratings</h3><p>Public stats from unverified usernames. These don’t affect LibreChess Elo.</p>' + ratings : ''}
+      <p role="alert"></p>
+      ${total ? '<h3>Recent games</h3>' + user.recent.map((r) => '<button class="recent" data-player="' + r.opponent + '"><span>' + { wins: 'Won', draws: 'Drew', losses: 'Lost' }[r.outcome] + ' vs ' + r.opponent + '</span><b>' + signed(r.change) + '</b></button>').join('') : ''}
+    </div>`,
+    )
+    $('#biography').textContent = user.bio
+    $('#shareProfile').onclick = async (e) => {
+      const link = location.origin + '/?player=' + encodeURIComponent(user.name)
+      try {
+        await navigator.clipboard.writeText(link)
+        e.target.closest('button').textContent = 'Copied'
+      } catch {
+        $('#playerProfile [role=alert]').textContent = link
+      }
+    }
+    if (!mine) return
+    const container = $('#playerProfile')
+    async function save(action, params) {
+      const alert = container.querySelector('[role=alert]')
+      alert.textContent = 'Saving…'
+      container
+        .querySelectorAll('button,input')
+        .forEach((b) => (b.disabled = true))
+      try {
+        if (
+          action === 'import' &&
+          params.provider === 'lichess' &&
+          /^[a-zA-Z0-9_-]{1,50}$/.test(params.handle)
+        ) {
+          // Keep separate visitors off a shared hosting provider's request quota.
+          const response = await fetch(
+            'https://lichess.org/api/user/' + params.handle,
+            {
+              headers: { accept: 'application/json' },
+              credentials: 'omit',
+              referrerPolicy: 'no-referrer',
+              signal: AbortSignal.timeout(8000),
+            },
+          ).catch(() => null)
+          if (response?.status === 429)
+            throw new Error('Lichess is busy. Retry in a minute.')
+          if (response?.status === 404)
+            throw new Error('Player not found. Check the username.')
+          if (response?.ok) {
+            const { perfs } = await response.json()
+            params.browserRatings = {}
+            for (const type of ['bullet', 'blitz', 'rapid', 'classical']) {
+              if (perfs?.[type]?.games > 0)
+                params.browserRatings[type] = perfs[type].rating
+            }
+          }
+        }
+        const result = await request(action, params)
+        if (container.isConnected && dialog.open) render(result.profile)
+      } catch (e) {
+        alert.textContent = e.message
+        container
+          .querySelectorAll('button,input')
+          .forEach((b) => (b.disabled = false))
+      }
+    }
+    $('#bioToggle').onclick = () => {
+      $('#editBio').hidden = !$('#editBio').hidden
+      $('#editBio input').value = user.bio
+      $('#editBio input').focus()
+    }
+    $('#editBio').onsubmit = (e) => {
+      e.preventDefault()
+      save('bio', { bio: $('#editBio input').value })
+    }
+    container.querySelectorAll('[data-provider]').forEach((form) => {
+      const provider = form.dataset.provider
+      form.onsubmit = (e) => {
+        e.preventDefault()
+        save('import', {
+          provider,
+          handle: form.querySelector('input').value.trim(),
+        })
+      }
+      const remove = form.querySelector('[type=button]')
+      if (remove) remove.onclick = () => save('unlink', { provider })
+    })
+  }
+  document.addEventListener('click', (e) => {
+    const player = e.target.closest('[data-player]')
+    if (player) openPlayer(player.dataset.player)
+  })
   function show(view) {
     const signup = view === 'signup',
       login = view === 'login'
@@ -114,6 +260,13 @@ export function initProfile(modal, toast, changed) {
         badge(profile.role) +
         '</div>' +
         (profile.role ? '<p>Very, Very, Very Important Person</p>' : '') +
+        '<button type="button" class="tile" data-player="' +
+        profile.name +
+        '">' +
+        icon('account') +
+        'My profile · ' +
+        profile.elo +
+        '</button>' +
         (profile.role === 'Owner'
           ? '<button type="button" class="tile" data-view="role">' +
             icon('crown') +
@@ -172,4 +325,9 @@ export function initProfile(modal, toast, changed) {
       }
     })
     .catch(() => {})
+    .finally(() => {
+      const params = new URLSearchParams(location.search)
+      if (params.has('player') && !params.has('game') && !dialog.open)
+        openPlayer(params.get('player'))
+    })
 }

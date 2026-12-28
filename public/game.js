@@ -58,6 +58,7 @@ export class Game {
       time: this.time,
       running: !!this.start,
       players: this.players,
+      rating: this.rating,
     }
   }
 }

@@ -1,7 +1,7 @@
 import { Chess, SQUARES } from 'chess.js'
 import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
-import { initProfile, profile, badge } from './profile.js'
+import { initProfile, profile, badge, signed } from './profile.js'
 const $ = (s) => document.querySelector(s),
   panel = $('aside'),
   board = $('#board'),
@@ -274,6 +274,8 @@ function receive(s) {
   if (id && s.running && !state?.running)
     board.scrollIntoView({ block: 'center' })
   if (s.result) dialog.close()
+  if (s.rating && profile?.name === s.players?.[me]?.name)
+    profile.elo = s.rating[me]
   const advanced = state && s.moves.length === state.moves.length + 1
   if (advanced) clickSound()
   if (
@@ -346,7 +348,20 @@ function receive(s) {
     '<h2>' +
     icon('swords') +
     title +
-    '</h2><div>' +
+    '</h2>' +
+    (s.rating
+      ? '<div class="ratingResult">Your Elo · ' +
+        s.rating[me] +
+        ' (' +
+        signed(me === 'w' ? s.rating.delta : -s.rating.delta) +
+        ')</div>'
+      : id &&
+          s.players?.w &&
+          s.players?.b &&
+          s.players.w.name !== s.players.b.name
+        ? '<div class="ratingResult">Rated game</div>'
+        : '') +
+    '<div>' +
     label('clock', 'Moves') +
     '<div class="moves"></div></div><div class="row"><button class="tile" id="turn">' +
     icon('flip') +
@@ -509,9 +524,15 @@ function draw(animate = false) {
         : null
     el.innerHTML =
       avatar(mine) +
-      '<span class="playerName">' +
-      (player?.name || name) +
-      '</span>' +
+      (player
+        ? '<button class="playerName" data-player="' +
+          player.name +
+          '"><span>' +
+          player.name +
+          '</span><small>' +
+          (state?.rating?.[c] ?? player.elo ?? 1200) +
+          '</small></button>'
+        : '<span class="playerName">' + name + '</span>') +
       badge(player?.role) +
       (i
         ? '<button title="Draw arrows" aria-label="Draw arrows" aria-pressed="' +

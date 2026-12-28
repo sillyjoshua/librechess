@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { archive } from './archive.js'
-import account, { identity } from './accounts.js'
+import account, { identity, seated, settle } from './accounts.js'
 import { Game, times, other } from './public/game.js'
 
 const app = express(),
@@ -26,18 +26,18 @@ app.get('/source.zip', (_, res) => {
 })
 const rooms = new Map()
 const token = () => randomBytes(24).toString('hex')
-function sync(room) {
+async function sync(room) {
   room.game.tick()
+  if (room.game.result && !room.game.rating) {
+    try {
+      room.game.rating = await settle(room.id, room.game)
+    } catch {
+      console.error('Could not record game result')
+      room.retry = true
+    }
+  }
   io.to(room.id).emit('state', room.game.state())
 }
-io.use(async (socket, next) => {
-  try {
-    socket.data.profile = await identity(socket.request.headers.cookie)
-    next()
-  } catch {
-    next(new Error('Could not load profile'))
-  }
-})
 io.on('connection', (socket) => {
   let room,
     color,
@@ -58,6 +58,18 @@ io.on('connection', (socket) => {
     socket.emit('seat', { id: r.id, color, key: r.keys[c] })
     sync(r)
   }
+  socket.use(async ([event], next) => {
+    if (event === 'create' || event === 'join') {
+      try {
+        socket.data.profile = await seated(
+          await identity(socket.request.headers.cookie),
+        )
+      } catch {
+        return socket.emit('problem', 'Could not load your profile.')
+      }
+    }
+    next()
+  })
   socket.on('create', (time, side) => {
     if (!Number.isInteger(time) || !times[time]) return
     if (rooms.size >= 2000)
@@ -114,6 +126,10 @@ setInterval(() => {
       g.tick()
       if (g.result) sync(r)
     } else if (Date.now() - r.updated > 3600000) rooms.delete(id)
+    else if (r.retry) {
+      r.retry = false
+      setTimeout(() => sync(r), 5000)
+    }
   }
 }, 250)
 http.listen(process.env.PORT || 3000, '0.0.0.0', () =>

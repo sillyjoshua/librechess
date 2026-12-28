@@ -11,7 +11,11 @@ const digest = (value) => createHash('sha256').update(value).digest('hex')
 const valid = (name) =>
   typeof name === 'string' && /^[a-zA-Z0-9_]{3,18}$/.test(name)
 const publicInfo = (u) => ({ name: u.name, role: u.role })
-const key = (name) => 'accounts/' + name.toLowerCase() + '.json'
+const ledger = Symbol('ratings')
+const key = (name) =>
+  name === ledger
+    ? 'ratings/elo.json'
+    : 'accounts/' + name.toLowerCase() + '.json'
 let local
 async function database() {
   if (process.env.VERCEL) throw new Error('Private storage is required')
@@ -25,7 +29,7 @@ async function database() {
   return local
 }
 async function read(name) {
-  if (!valid(name)) return null
+  if (name !== ledger && !valid(name)) return null
   if (cloud) {
     const file = await get(key(name), { access: 'private', useCache: false })
     if (!file) return null
@@ -39,8 +43,8 @@ async function read(name) {
     .get(key(name))
   return row ? { user: JSON.parse(row.data), version: row.version } : null
 }
-async function write({ user, version }) {
-  const path = key(user.name),
+async function write({ user, version }, name = user.name) {
+  const path = key(name),
     data = JSON.stringify(user)
   if (cloud) {
     await put(path, data, {
@@ -58,6 +62,115 @@ async function write({ user, version }) {
           .run(data, path, version)
       : db.prepare('INSERT INTO accounts VALUES(?,?,1)').run(path, data)
     if (!result.changes) throw new Error('Concurrent update')
+  }
+}
+const stats = (book, name) =>
+  book.players['@' + name.toLowerCase()] ?? {
+    elo: 1200,
+    wins: 0,
+    draws: 0,
+    losses: 0,
+    recent: [],
+  }
+async function ratings() {
+  return (await read(ledger)) ?? { user: { players: {}, games: {} } }
+}
+export async function seated(player) {
+  if (!player) return null
+  return { ...player, elo: stats((await ratings()).user, player.name).elo }
+}
+// Commit both sides and the game receipt in a single conditional write.
+export async function settle(id, game) {
+  const { w, b } = game.players || {}
+  if (!game.result || !w || !b || w.name.toLowerCase() === b.name.toLowerCase())
+    return null
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await ratings(),
+      book = row.user
+    if (book.games[id]) return book.games[id]
+    const white = stats(book, w.name),
+      black = stats(book, b.name)
+    const score = game.result.startsWith('Draw')
+      ? 0.5
+      : game.result.startsWith('White')
+        ? 1
+        : 0
+    const delta = Math.round(
+      32 * (score - 1 / (1 + 10 ** ((black.elo - white.elo) / 400))),
+    )
+    const date = Date.now()
+    for (const [player, record, opponent, points, change] of [
+      [w, white, b, score, delta],
+      [b, black, w, 1 - score, -delta],
+    ]) {
+      const outcome = points === 1 ? 'wins' : points === 0 ? 'losses' : 'draws'
+      record[outcome]++
+      record.elo += change
+      record.recent = [
+        { opponent: opponent.name, outcome, change, date },
+        ...record.recent,
+      ].slice(0, 6)
+      book.players['@' + player.name.toLowerCase()] = record
+    }
+    for (const [gameId, r] of Object.entries(book.games))
+      if (date - r.date > 48 * 3600000) delete book.games[gameId]
+    book.games[id] = { date, w: white.elo, b: black.elo, delta }
+    try {
+      await write(row, ledger)
+      return book.games[id]
+    } catch (e) {
+      if (attempt === 4) throw e
+    }
+  }
+}
+async function details(user) {
+  return {
+    ...publicInfo(user),
+    bio: user.bio || '',
+    external: user.external || {},
+    ...stats((await ratings()).user, user.name),
+  }
+}
+const providers = ['lichess', 'chesscom']
+const cooldown = { lichess: 0, chesscom: 0 }
+let serial = Promise.resolve()
+async function lookup(provider, handle) {
+  const lichess = provider === 'lichess'
+  if (Date.now() < cooldown[provider])
+    return { problem: 'Rating service busy. Retry in a minute.' }
+  const url = lichess
+    ? 'https://lichess.org/api/user/' + handle
+    : 'https://api.chess.com/pub/player/' + handle + '/stats'
+  try {
+    const res = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+      headers: {
+        accept: 'application/json',
+        'user-agent':
+          'LibreChess/1.0 (+https://github.com/sillyjoshua/librechess)',
+      },
+    })
+    if (res.status === 404)
+      return { problem: 'Player not found. Check the username.' }
+    if (res.status === 429) cooldown[provider] = Date.now() + 60000
+    if (!res.ok) throw new Error('Provider unavailable')
+    const data = await res.json(),
+      values = {}
+    for (const type of ['bullet', 'blitz', 'rapid', 'classical', 'daily']) {
+      const perf = data.perfs?.[type]
+      const value = lichess
+        ? perf?.games > 0
+          ? perf.rating
+          : null
+        : data['chess_' + type]?.last?.rating
+      if (Number.isSafeInteger(value) && value > 0) values[type] = value
+    }
+    if (!Object.keys(values).length)
+      return { problem: 'No public chess ratings found for that user.' }
+    return { handle, values, date: Date.now() }
+  } catch {
+    return { problem: 'Rating service unavailable. Please try again later.' }
   }
 }
 async function hash(password, salt) {
@@ -133,7 +246,14 @@ export default async function account(req, res) {
   const { action, name, password, current, role } = req.body || {}
   try {
     if (action === 'me')
-      return res.json({ profile: await identity(req.headers.cookie) })
+      return res.json({
+        profile: await seated(await identity(req.headers.cookie)),
+      })
+    if (action === 'profile') {
+      const target = await read(name)
+      if (!target) return fail('Player not found.', 404)
+      return res.json({ profile: await details(target.user) })
+    }
     if (['signup', 'login', 'password'].includes(action)) {
       const ip = process.env.VERCEL ? req.headers['x-real-ip'] : req.ip
       if (throttled(ip))
@@ -168,6 +288,47 @@ export default async function account(req, res) {
         return res.json({ profile: null })
       }
       if (!row) return fail('Please sign in again.', 401)
+      if (['bio', 'import', 'unlink'].includes(action)) {
+        const { provider, handle, bio } = req.body
+        if (action === 'bio') {
+          if (typeof bio !== 'string' || bio.length > 180)
+            return fail('Keep your bio under 181 characters.')
+          row.user.bio = bio.trim()
+        } else {
+          if (!providers.includes(provider))
+            return fail('Unknown rating provider.')
+          row.user.external ??= {}
+          if (action === 'unlink') delete row.user.external[provider]
+          else {
+            if (
+              typeof handle !== 'string' ||
+              !/^[a-zA-Z0-9_-]{1,50}$/.test(handle)
+            )
+              return fail('Enter a username, not a URL.')
+            if (throttled('import:' + row.user.name))
+              return fail('Try again in a minute.', 429)
+            let result
+            if (provider === 'lichess' && req.body.browserRatings) {
+              // Browser snapshots are public, unverified and never used for Elo.
+              const values = {}
+              for (const type of ['bullet', 'blitz', 'rapid', 'classical']) {
+                const n = req.body.browserRatings[type]
+                if (Number.isInteger(n) && n > 0 && n < 10000) values[type] = n
+              }
+              if (!Object.keys(values).length)
+                return fail('No public chess ratings found for that user.')
+              result = { handle, values, date: Date.now(), browser: true }
+            } else
+              result = await (serial = serial.then(() =>
+                lookup(provider, handle),
+              ))
+            if (result.problem) return fail(result.problem)
+            row.user.external[provider] = result
+          }
+        }
+        await write(row)
+        return res.json({ profile: await details(row.user) })
+      }
       if (action === 'role') {
         if (row.user.role !== 'Owner')
           return fail('Only the owner can change badges.', 403)
@@ -190,7 +351,10 @@ export default async function account(req, res) {
         )
       )
         return fail('Current password is incorrect.', 401)
-      row.user = await newUser(row.user.name, password, row.user.role)
+      Object.assign(
+        row.user,
+        await newUser(row.user.name, password, row.user.role),
+      )
     }
     const token = random()
     row.user.sessions = row.user.sessions
@@ -202,7 +366,7 @@ export default async function account(req, res) {
     })
     await write(row)
     setCookie(req, res, row.user.name + '.' + token)
-    return res.json({ profile: publicInfo(row.user) })
+    return res.json({ profile: await seated(publicInfo(row.user)) })
   } catch (e) {
     console.error('Account operation failed', e.name)
     return fail('Could not save or load the account. Please retry.', 503)

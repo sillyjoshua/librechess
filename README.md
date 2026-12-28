@@ -60,6 +60,14 @@ Before opening registration, run `node owner.js YourName` on the host to create 
 
 Vercel stores accounts in the connected private Blob store separately from temporary games. Home servers use SQLite in accounts.sqlite by default. Set ACCOUNT_DB to a persistent writable path. Back up the database privately. On free Render instances, local accounts can disappear when the filesystem resets. Use persistent storage for lasting accounts. Serve the site over HTTPS for internet sign-ins.
 
+## Profiles and ratings
+
+Select Account → My profile to edit your public bio, copy a profile link, or import public ratings from [Lichess](https://lichess.org/api) and [Chess.com](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it). Enter a username and choose Import. Refresh updates the snapshot and the × removes it. Ownership is unverified. Only the username is sent to the provider. No external passwords or tokens are needed. Select another player's name on the board or in your recent games to open their profile.
+
+Every server has its own Elo pool. Players start at 1200. Completed online games between distinct signed-in accounts count automatically across all time controls, using Elo with K = 32. The result shows the points gained or lost. Guest, same-account, local and computer games do not count. Imported ratings are displayed separately. Profiles show public win, draw and loss totals and the six most recent rated results. Existing games from before this feature are not backfilled.
+
+The server records both players together in one versioned ratings record in SQLite or private Blob storage. This design suits small community servers. On Vercel, timeout results require a client to check the game before the room expires.
+
 ## Play
 
 - Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
@@ -68,7 +76,7 @@ Vercel stores accounts in the connected private Blob store separately from tempo
 
 Choose a clock and color, then create an invite. The first visitor to join takes the open seat. Keep the link private. Use separate browser profiles or devices for two players. Reopening the same room URL in the same browser restores your seat using local storage. Clocks keep running while disconnected. Unjoined rooms expire after an hour. Local games and computer games end on refresh.
 
-Click two squares or drag. A clock such as 3 + 2 gives each player three minutes and adds two seconds per move. Repetition and fifty-move draws are automatic. A flag awards a win to the other player. This is for casual play without tournament adjudication, persistent ratings or an anti-cheat service.
+Click two squares or drag. A clock such as 3 + 2 gives each player three minutes and adds two seconds per move. Repetition and fifty-move draws are automatic. A flag awards a win to the other player. This is for casual play without tournament adjudication or an anti-cheat service.
 
 ## Development and licensing
 

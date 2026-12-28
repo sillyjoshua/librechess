@@ -4,7 +4,7 @@ import { Server } from 'socket.io'
 import { randomBytes } from 'node:crypto'
 import { archive } from './archive.js'
 import account, {
-  identity,
+  onlineIdentity,
   seated,
   settle,
   aborted,
@@ -17,6 +17,13 @@ const app = express(),
   http = createServer(app)
 const io = new Server(http, { maxHttpBufferSize: 4096 })
 app.use(express.static('public'))
+app.use(
+  '/engine',
+  express.static('node_modules/stockfish/bin', { index: false }),
+)
+app.get('/stockfish-license', (_, res) =>
+  res.sendFile('stockfish/Copying.txt', { root: 'node_modules' }),
+)
 app.post('/api/account', express.json({ limit: '4kb' }), account)
 for (const [url, file] of Object.entries({
   '/chess.js': 'chess.js/dist/esm/chess.js',
@@ -32,6 +39,18 @@ app.get('/source.zip', (_, res) => {
   res.attachment('librechess.zip').send(source)
 })
 const rooms = new Map()
+app.locals.ensureMatch = (match) => {
+  if (rooms.has(match.id)) return
+  const game = new Game(match.time, match.host, match.casual)
+  game.players = match.players
+  game.start = match.start
+  rooms.set(match.id, {
+    id: match.id,
+    game,
+    keys: match.keys,
+    updated: match.updated,
+  })
+}
 app.locals.findGame = (id) => {
   const room = rooms.get(id)
   if (room)
@@ -86,7 +105,7 @@ io.on('connection', (socket) => {
     try {
       if (event === 'create' || event === 'join') {
         socket.data.profile = await seated(
-          await identity(socket.request.headers.cookie),
+          await onlineIdentity(socket.request.headers.cookie),
         )
       }
       if (

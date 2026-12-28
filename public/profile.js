@@ -13,6 +13,8 @@ const dialog = $('dialog')
 export let profile = null
 const labels = {
   Owner: 'Owner',
+  Admin: 'Admin',
+  Mod: 'Mod',
   Grandmaster: 'GM',
   LibreMaster: 'LIM',
   Developer: 'Dev',
@@ -35,7 +37,9 @@ export function badge(user) {
   if (!user) return ''
   const badges = user.badges ?? (user.role ? [user.role, 'VVVIP'] : [])
   const tags = Object.keys(labels).filter((name) =>
-    name === 'Owner' ? user.role === 'Owner' : badges.includes(name),
+    ['Owner', 'Admin', 'Mod'].includes(name)
+      ? user.role === name
+      : badges.includes(name),
   )
   return tags.length
     ? '<span class="awards">' + tags.map(tag).join('') + '</span>'
@@ -128,7 +132,7 @@ export function initProfile(modal, toast, changed) {
                 .join('') +
               '</div><small>' +
               (data.edited
-                ? 'Edited by owner · '
+                ? 'Edited by staff · '
                 : data.browser
                   ? 'Unverified browser import · '
                   : 'Updated ') +
@@ -145,7 +149,7 @@ export function initProfile(modal, toast, changed) {
       `<div id="playerProfile">
       <div class="identity">${avatar(user.picture !== 'raccoon')}<strong>${user.displayName || user.name}</strong>${badge(user)}</div>
       ${user.displayName && user.displayName !== user.name ? '<small>@' + user.name + '</small>' : ''}
-      ${profile?.role === 'Owner' ? '<button class="tile" id="managePlayer">Manage player</button>' : ''}
+      ${profile?.role ? '<button class="tile" id="managePlayer">Manage player</button>' : ''}
       <p id="biography"></p>
       ${mine ? '<form id="editBio" hidden><input maxlength="180" aria-label="Bio" placeholder="Write a short public bio"><button class="tile">Save</button></form>' : ''}
       <div class="profileTools">${mine ? '<button id="bioToggle">Edit bio</button>' : ''}<button id="shareProfile">${icon('link')}Copy link</button></div>
@@ -240,7 +244,9 @@ export function initProfile(modal, toast, changed) {
     if (player) openPlayer(player.dataset.player)
   })
   function manage(target) {
-    const choices = Object.keys(labels).filter(name => name !== 'Owner')
+    const choices = Object.keys(labels).filter(
+      (name) => !['Owner', 'Mod', 'Admin'].includes(name),
+    )
     modal(
       'Manage badges',
       '<form id="auth"><div class="identity">' +
@@ -295,7 +301,52 @@ export function initProfile(modal, toast, changed) {
       }
     }
   }
+  function directory() {
+    modal(
+      'Manage players',
+      '<div id="directory"><input type="search" placeholder="Search usernames" aria-label="Search usernames" autocomplete="off"><div class="userList"></div><button class="join" hidden>Load more</button></div>',
+    )
+    const input = $('#directory input'),
+      list = $('.userList'),
+      more = $('#directory button')
+    let cursor,
+      timer,
+      version = 0
+    async function load(append = false) {
+      const seq = ++version
+      more.hidden = true
+      if (!append) list.textContent = 'Loading players…'
+      try {
+        const result = await request('directory', {
+          prefix: input.value.trim(),
+          cursor: append ? cursor : null,
+        })
+        if (seq !== version) return
+        if (!append)
+          list.textContent = result.names.length ? '' : 'No matching players'
+        for (const name of result.names) {
+          const b = document.createElement('button')
+          b.className = 'tile'
+          b.innerHTML = icon('account') + name + icon('arrow')
+          b.onclick = () => admin(name, directory, 'Player list')
+          list.append(b)
+        }
+        cursor = result.cursor
+        more.hidden = !cursor
+      } catch (e) {
+        if (seq === version) list.textContent = e.message
+      }
+    }
+    input.oninput = () => {
+      version++
+      clearTimeout(timer)
+      timer = setTimeout(load, 250)
+    }
+    more.onclick = () => load(true)
+    load()
+  }
   function show(view) {
+    if (view === 'lookup') return directory()
     if (view === 'reports') return inbox({ modal, request, admin })
     const signup = view === 'signup',
       login = view === 'login'
@@ -325,9 +376,6 @@ export function initProfile(modal, toast, changed) {
         password('Current password', 'current', 'current-password') +
         password('New password', 'password', 'new-password') +
         '<button class="primary">Save password</button>'
-    } else if (view === 'lookup') {
-      title = 'Manage players'
-      content = username + '<button class="primary">Find player</button>'
     } else {
       title = 'Account'
       content =
@@ -335,6 +383,7 @@ export function initProfile(modal, toast, changed) {
         profile.name +
         badge(profile) +
         '</div>' +
+        (profile.lock ? '<p>' + profile.lock + '</p>' : '') +
         (profile.badges.includes('VVVIP')
           ? '<p>Very, Very, Very Important Person</p>'
           : '') +
@@ -345,10 +394,13 @@ export function initProfile(modal, toast, changed) {
         'My profile · ' +
         profile.elo +
         '</button>' +
-        (profile.role === 'Owner'
+        (profile.role
           ? '<button type="button" class="tile" data-view="lookup">' +
             icon('crown') +
-            'Manage players</button><button type="button" class="tile" data-view="reports">' +
+            'Manage players</button>'
+          : '') +
+        (['Owner', 'Admin'].includes(profile.role)
+          ? '<button type="button" class="tile" data-view="reports">' +
             icon('flag') +
             'Fair-play reports</button>'
           : '') +
@@ -367,10 +419,6 @@ export function initProfile(modal, toast, changed) {
       alert.textContent = ''
       form.querySelectorAll('button').forEach((el) => (el.disabled = true))
       try {
-        if (view === 'lookup') {
-          await admin(input.name)
-          return
-        }
         const result = await request(view, input)
         revision++
         display(result.profile)

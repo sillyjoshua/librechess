@@ -4,7 +4,9 @@
 
 [![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsillyjoshua%2Flibrechess&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
-A self-hosted chess board with private invitations, local two-player games and a basic computer opponent. Players need no account, downloads, or subscription. All visitors play on the instance they open.
+A self-hosted chess board with matchmaking, private invitations, local two-player games and four Stockfish opponents. Casual players need no account or subscription. All visitors play on the instance they open.
+
+After a game, pick Pip, Professor Hoot, Jet, Fjord or Hex for a quick browser-only Stockfish review. Local players can switch sides. Each coach uses the same 0–100 move quality estimate, independent of Elo. The engine searches 5,000 nodes per position. Centipawns map to a logistic estimate with a scale of 300. Each move scores 100 times exp(−6 × estimated loss), with full credit for the engine’s first choice. The score averages the selected side’s moves. Short games and shallow searches can give misleading scores.
 
 ## Vercel
 
@@ -56,9 +58,11 @@ In Account → Manage players → Badges, the owner can independently select Gra
 
 ### Profile management and fair play
 
-Owners can open a public profile and choose Manage player, or look up the account by username under Account → Manage players. Display names, avatar, bio, badges, Elo, game totals, recent results and linked rating snapshots can be corrected. The login handle and profile URL stay fixed. Changes to results affect only the selected player's profile. Manual provider edits are labeled and a fresh import replaces them.
+Staff can open a public profile and choose Manage player, or browse Account → Manage players. The list shows 50 login handles per page and supports username prefix search. The owner can select Staff role to assign Admin, Mod or Player. Badges such as Developer never grant staff permissions.
 
-For confirmed bot, engine or hack use, choose Ban for unfair play, select a reason and confirm. This revokes sessions and blocks sign-in. Active games are cancelled without Elo when the server processes the ban. Vercel checks for bans on the next room request. To reinstate the account choose Lift ban. The player must sign in again. Owners cannot be banned here. This is manual account moderation. Guest access and new account registration remain available.
+Owners and admins can edit profiles and badges and review reports. Moderators can only find players and apply or lift restrictions. Staff can restrict only lower-ranked accounts. Display names, avatars, bios, badges, Elo, game totals, recent results and linked rating snapshots can be corrected. The login handle and profile URL stay fixed. Changes to results affect only the selected player's profile.
+
+Permanent bans and temporary bans revoke sessions and block sign-in. Online locks allow sign-in, Stockfish and local games while blocking invitations and matchmaking. Locks can last until lifted or expire automatically. Active online games are cancelled without Elo when the server processes a restriction. Vercel checks on the next room request. Use Lift restriction to end it early. These restrictions are account-based. Guest access and new registration remain available.
 
 ### Hosting accounts
 
@@ -76,11 +80,14 @@ Every server has its own Elo pool. Players start at 1200. Choose Rated or Casual
 
 Use Report in the game panel during or after an online game while the room is still available. Choose a reason and optionally add details. Each player may submit once per game. The server saves a private snapshot of the moves up to submission, the game code, player handles or guest labels, time control and result so far. Reports remain available after rooms expire.
 
-Only owners can access Account → Fair-play reports. Step through the replay, open the reported account's moderation panel, mark a report reviewed, dismiss it or reopen it. A report never bans anyone automatically. Guest seats have no account to ban.
+Owners and admins can access Account → Fair-play reports. Step through the replay, open the reported account's moderation panel, mark a report reviewed, dismiss it or reopen it. A report never bans anyone automatically. Guest seats have no account to ban.
 
 The server records both players together in one versioned ratings record in SQLite or private Blob storage. This design suits small community servers. On Vercel, timeout results require a client to check the game before the room expires.
 
 ## Play
+
+- Match pairs you with another waiting player on this server using the same time control and Casual or Rated setting. Colors are random. Sign in for rated matchmaking. Keep the search tab open. A disconnected ticket stops matching after 16 seconds without a heartbeat.
+- Computer runs Stockfish 19 Lite in a browser worker. Easy, Medium, Hard and Expert use increasing skill, search depth and thinking time. They are not calibrated Elo ratings. The single-threaded engine loads on demand. [Stockfish.js 19.0.2 source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and the GPLv3 license at /stockfish-license accompany the engine.
 
 - Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
 - Right-drag to draw a private arrow. On a touchscreen, tap the arrow beside the bottom clock and drag. Repeat the same arrow to remove it. Tap the arrow button again to return to play. A normal board click or Escape clears annotations.

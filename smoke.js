@@ -75,6 +75,8 @@ try {
   await first.click('#end')
   await first.click('dialog .primary')
   await second.waitForSelector('text=Black wins by resignation')
+  await second.waitForSelector('#coach output:text("/100")', { timeout: 45000 })
+  assert.match(await second.textContent('#coach small'), /^Black/)
   await first.goto(url)
   await first.click('.modes button:nth-child(2)')
   await first.click('.sides button')
@@ -83,7 +85,7 @@ try {
   await first.waitForSelector('.moves span:nth-child(3)')
   assert.equal(await first.textContent('aside h2'), 'Your turn')
   await first.goto(url)
-  await first.click('.modes button:last-child')
+  await first.click('.modes button:nth-child(3)')
   await first.click('#start')
   await first.evaluate(() => {
     window.slides = []
@@ -111,7 +113,7 @@ try {
   await move(first, 'd7', 'd6')
   assert.equal(await first.evaluate(() => window.slides.length), 8)
   await first.goto(url)
-  await first.click('.modes button:last-child')
+  await first.click('.modes button:nth-child(3)')
   await first.click('#start')
   for (const pair of [
     ['f2', 'f3'],
@@ -121,6 +123,17 @@ try {
   ])
     await move(first, ...pair)
   assert.equal(await first.textContent('aside h2'), 'Black wins by checkmate')
+  await first.waitForSelector('#coach output:text("/100")', { timeout: 45000 })
+  assert.match(await first.textContent('#coach p'), /2\. g4/)
+  assert.match(await first.textContent('#coach p'), /Qh4#/)
+  const score = await first.textContent('#coach output')
+  await first.click('#coach [title="Hex"]')
+  assert.equal(await first.textContent('#coach strong'), 'Hex')
+  assert.equal(await first.textContent('#coach output'), score)
+  await first.click('.switchSide')
+  assert.match(await first.textContent('#coach small'), /^Black/)
+  await first.click('#end')
+  assert.equal(await first.locator('#coach').count(), 0)
   assert.deepEqual(errors, [])
   console.log('Online, computer and local play passed')
 } finally {

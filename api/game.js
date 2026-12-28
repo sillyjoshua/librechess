@@ -2,7 +2,7 @@ import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob'
 import { randomBytes } from 'node:crypto'
 import { Game, times, other } from '../public/game.js'
 import {
-  identity,
+  onlineIdentity,
   seated,
   settle,
   suspended,
@@ -36,7 +36,7 @@ async function action({ event, id, key, move, time, side, casual }, cookie) {
     if (!Number.isInteger(time) || !times[time])
       return error('Invalid time control.')
     const g = new Game(time, side, casual)
-    g.players = { [g.host]: await seated(await identity(cookie)) }
+    g.players = { [g.host]: await seated(await onlineIdentity(cookie)) }
     id = randomBytes(6).toString('hex')
     key = token()
     await save(id, { [g.host]: key }, g)
@@ -51,6 +51,7 @@ async function action({ event, id, key, move, time, side, casual }, cookie) {
   const { keys, host } = data
   let color = Object.keys(keys).find((c) => keys[c] === key)
   if (!color && event !== 'join') return expired()
+  const joining = event === 'join' ? await onlineIdentity(cookie) : null
   if (!data.result && (await suspended(data.players))) {
     const stopped = new Game(data.time, host, data.casual)
     Object.assign(stopped, {
@@ -80,7 +81,7 @@ async function action({ event, id, key, move, time, side, casual }, cookie) {
   if (!color) {
     if (g.start) return error('Both seats are taken.')
     color = other(host)
-    g.players[color] = await seated(await identity(cookie))
+    g.players[color] = await seated(joining)
     keys[color] = key = token()
     g.start = Date.now()
     changed = true

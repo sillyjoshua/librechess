@@ -20,6 +20,7 @@ export function archive() {
     'render.yaml',
     'public/index.html',
     'public/main.js',
+    'public/coaches.js',
     'public/game.js',
     'public/art.js',
     'public/style.css',

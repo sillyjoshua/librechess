@@ -1,4 +1,4 @@
-import test from 'node:test'
+﻿import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 process.env.ACCOUNT_DB = ':memory:'
@@ -27,7 +27,7 @@ async function call(body, cookie, findGame) {
   await account(
     {
       method: 'POST',
-      app: { locals: { findGame } },
+      app: { locals: { findGame, ensureMatch() {} } },
       headers: { cookie, 'content-type': 'application/json' },
       body,
       ip: 'fixture-' + (body.name || 'local'),
@@ -276,4 +276,124 @@ test('owner moderation, safe profile updates and fair-play suspension', async ()
   assert.equal((await edit('moderation', { reason: null })).code, 200)
   assert.equal(await identity(user.cookie), null)
   assert.equal((await call({ action: 'login', name, password })).code, 200)
+})
+test('staff hierarchy, online locks and timed bans', async () => {
+  const password = randomBytes(24).toString('hex')
+  await createOwner('RolesOwner', password)
+  const login = (name) => call({ action: 'login', name, password })
+  const owner = (await login('RolesOwner')).cookie
+  const signup = async (name) =>
+    (await call({ action: 'signup', name, password })).cookie
+  const mod = await signup('Helper'),
+    admin = await signup('Manager'),
+    player = await signup('Member')
+  const change = (cookie, name, section, fields) =>
+    call({ action: 'admin', name, section, fields }, cookie)
+  const restrict = (kind, minutes) =>
+    change(mod, 'Member', 'moderation', {
+      kind,
+      minutes,
+      reason: 'Bot or engine assistance',
+    })
+  const { onlineIdentity, suspended, Banned } = await import('./accounts.js')
+  assert.equal((await call({ action: 'directory' }, player)).code, 403)
+  for (const [name, role] of [
+    ['Manager', 'Admin'],
+    ['Helper', 'Mod'],
+  ]) {
+    assert.equal((await change(owner, name, 'role', { role })).code, 200)
+  }
+  assert.deepEqual(
+    (await call({ action: 'directory', prefix: 'mem' }, admin)).body.names,
+    ['member'],
+  )
+  assert.equal((await call({ action: 'reports' }, mod)).code, 403)
+  assert.equal((await call({ action: 'reports' }, admin)).code, 200)
+  assert.equal(
+    (await change(admin, 'Helper', 'role', { role: 'Admin' })).code,
+    403,
+  )
+  assert.equal(
+    (await change(mod, 'Manager', 'moderation', { reason: null })).code,
+    403,
+  )
+  assert.equal((await change(mod, 'Member', 'info', {})).code, 403)
+  assert.equal(
+    (
+      await call(
+        { action: 'badges', name: 'Member', badges: ['Developer'] },
+        mod,
+      )
+    ).code,
+    403,
+  )
+  assert.equal(
+    (
+      await change(admin, 'Member', 'info', {
+        displayName: 'Member',
+        bio: 'Hello',
+        picture: 'fox',
+      })
+    ).code,
+    200,
+  )
+  const now = Date.now
+  try {
+    assert.equal((await restrict('lock', 15)).code, 200)
+    assert.equal((await identity(player)).name, 'Member')
+    assert.equal((await login('Member')).code, 200)
+    await assert.rejects(onlineIdentity(player), Banned)
+    assert.equal(
+      (
+        await call(
+          { action: 'match', ticket: 'a'.repeat(48), time: 1, casual: true },
+          player,
+        )
+      ).code,
+      403,
+    )
+    Date.now = () => now() + 16 * 60000
+    assert.equal((await onlineIdentity(player)).name, 'Member')
+    assert.equal((await restrict('temp', 0)).code, 400)
+    assert.equal((await restrict('temp', 60)).code, 200)
+    assert.equal((await login('Member')).code, 403)
+    assert.equal(await suspended({ w: { name: 'Member' } }), true)
+    Date.now = () => now() + 80 * 60000
+    assert.equal(await suspended({ w: { name: 'Member' } }), false)
+    assert.equal((await login('Member')).code, 200)
+    assert.equal(await identity(player), null)
+    assert.equal((await restrict('ban', 0)).code, 200)
+    assert.equal(
+      (await change(mod, 'Member', 'moderation', { reason: null })).code,
+      200,
+    )
+    assert.equal((await login('Member')).code, 200)
+  } finally {
+    Date.now = now
+  }
+})
+test('matchmaking isolates time controls, supports cancellation and returns distinct seat keys', async () => {
+  const query = (t, time = 4, cancel = false) =>
+    call({ action: 'match', ticket: t.repeat(48), time, casual: true, cancel })
+  assert.equal((await query('b')).body.waiting, true)
+  assert.equal((await query('c', 5)).body.waiting, true)
+  assert.equal((await query('b', 4, true)).body.cancelled, true)
+  assert.equal((await query('d')).body.waiting, true)
+  const second = await query('e')
+  const first = await query('d')
+  assert.ok(first.body.id)
+  assert.equal(first.body.id, second.body.id)
+  assert.notEqual(first.body.key, second.body.key)
+  assert.equal((await query('d')).body.key, first.body.key)
+  assert.equal(
+    (
+      await call({
+        action: 'match',
+        ticket: 'f'.repeat(48),
+        time: 1,
+        casual: false,
+      })
+    ).code,
+    401,
+  )
 })

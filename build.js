@@ -1,7 +1,19 @@
-import { cpSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  copyFileSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs'
 import { archive } from './archive.js'
 
 cpSync('public', 'dist', { recursive: true })
+mkdirSync('dist/engine', { recursive: true })
+for (const ext of ['wasm', 'js']) {
+  const file = 'stockfish-19-lite-single.' + ext
+  copyFileSync('node_modules/stockfish/bin/' + file, 'dist/engine/' + file)
+}
+copyFileSync('node_modules/stockfish/Copying.txt', 'dist/stockfish-license')
 for (const [dest, file] of Object.entries({
   'chess.js': 'chess.js/dist/esm/chess.js',
   'font.woff2':

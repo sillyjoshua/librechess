@@ -3,6 +3,7 @@ import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
 import { initProfile, profile, badge, signed, request } from './profile.js'
 import { reportOpponent } from './reports.js'
+import { review, stopReview } from './coaches.js'
 const $ = (s) => document.querySelector(s),
   panel = $('aside'),
   board = $('#board'),
@@ -39,6 +40,11 @@ let premove,
   dropped
 const arrows = new Set()
 const reported = new Set()
+const bots = ['Easy', 'Medium', 'Hard', 'Expert']
+let strength = 1,
+  engine,
+  engineTimeout,
+  search
 let casual = false
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const pending = new URLSearchParams(location.search)
@@ -148,7 +154,7 @@ function setup() {
     '<div class="gameHeading"><h2>' +
     icon('swords') +
     'New game</h2>' +
-    (mode === 0
+    (mode === 0 || mode === 3
       ? '<div class="gameType"><button id="casual" aria-pressed="' +
         (casual || !profile) +
         '">Casual</button><button id="rated" aria-pressed="' +
@@ -162,6 +168,7 @@ function setup() {
         icon('friend') + 'Friend',
         icon('bot') + 'Computer',
         icon('local') + 'Local',
+        icon('swords') + 'Match',
       ],
       mode,
     ) +
@@ -173,40 +180,54 @@ function setup() {
       time,
     ) +
     '</div>' +
-    (mode === 2
-      ? ''
-      : '<div>' +
-        label('friend', 'Play as') +
-        grid(
-          'sides',
-          [
-            piece('w', 'k') + 'White',
-            '<span class="mixed"></span>Random',
-            piece('b', 'k') + 'Black',
-          ],
-          side,
+    (mode === 1
+      ? '<div>' +
+        label(
+          'bot',
+          'Stockfish 19 <a class="engineCredit" target="_blank" rel="noopener" href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2">Source ↗</a><a class="engineCredit" target="_blank" href="/stockfish-license">GPLv3</a>',
         ) +
-        '</div>') +
+        grid('levels', bots, strength) +
+        '</div>'
+      : '') +
+    (mode === 3
+      ? '<p>Find another player on this server with the same clock and game type. Colors are random.</p>'
+      : mode === 2
+        ? ''
+        : '<div>' +
+          label('friend', 'Play as') +
+          grid(
+            'sides',
+            [
+              piece('w', 'k') + 'White',
+              '<span class="mixed"></span>Random',
+              piece('b', 'k') + 'Black',
+            ],
+            side,
+          ) +
+          '</div>') +
     '<div><button class="primary" id="start">' +
-    (mode === 0
-      ? icon('link') + 'Create invite link'
-      : icon('swords') + 'Start game') +
+    (mode === 3
+      ? icon('swords') + 'Find a match'
+      : mode === 0
+        ? icon('link') + 'Create invite link'
+        : icon('swords') + 'Start game') +
     '</button><button class="join" id="join">' +
     icon('arrow') +
     'Join a game</button></div>'
-  for (const group of ['modes', 'times', 'sides'])
+  for (const group of ['modes', 'times', 'sides', 'levels'])
     document.querySelectorAll('.' + group + ' button').forEach(
       (el, i) =>
         (el.onclick = () => {
           if (group === 'modes') mode = i
           if (group === 'times') time = i
           if (group === 'sides') side = i
+          if (group === 'levels') strength = i
           bottom = me = side === 2 && mode !== 2 ? 'b' : 'w'
           selected = null
           setup()
         }),
     )
-  if (!mode) {
+  if (!mode || mode === 3) {
     $('#casual').onclick = () => {
       casual = true
       setup()
@@ -221,6 +242,7 @@ function setup() {
     }
   }
   $('#start').onclick = () => {
+    if (mode === 3) return findMatch()
     const c = ['w', null, 'b'][side]
     if (!mode) {
       if (!socket.connected) return toast('Waiting for the server to reconnect')
@@ -237,6 +259,61 @@ function setup() {
   $('#join').onclick = () => joinForm('')
   draw()
 }
+function findMatch() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  const ticket = Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join(
+    '',
+  )
+  const params = { ticket, time, casual: casual || !profile }
+  const current = (search = { params, cancel: false })
+  panel.innerHTML =
+    '<h2>' +
+    icon('swords') +
+    'Finding a match</h2><p>' +
+    times[time].join(' + ') +
+    ' · ' +
+    (params.casual ? 'Casual' : 'Rated') +
+    '<br>Waiting for another player…</p><button class="tile" id="stopSearch">Cancel search</button>'
+  $('#stopSearch').onclick = () => {
+    current.cancel = true
+    $('#stopSearch').disabled = true
+    if (!current.busy) {
+      clearTimeout(current.timer)
+      poll()
+    }
+  }
+  async function poll() {
+    if (search !== current) return
+    current.busy = true
+    try {
+      const res = await request('match', { ...params, cancel: current.cancel })
+      if (search !== current) return
+      current.busy = false
+      if (res.waiting) {
+        current.timer = setTimeout(poll, current.cancel ? 0 : 1900)
+        return
+      }
+      search = null
+      if (res.cancelled) return setup()
+      socket.emit('join', res.id, res.key)
+    } catch (err) {
+      if (search !== current) return
+      search = null
+      setup()
+      toast(err.message)
+    }
+  }
+  poll()
+}
+window.addEventListener('pagehide', () => {
+  if (search)
+    fetch('/api/account', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'match', ...search.params, cancel: true }),
+    })
+})
 function joinForm(code) {
   modal(
     'Join a game',
@@ -277,6 +354,8 @@ function joinForm(code) {
   }
 }
 function reset() {
+  stopReview()
+  stopEngine()
   clearTools()
   if (id) socket.emit('cancel')
   history.replaceState(null, '', '/')
@@ -317,6 +396,7 @@ socket.on('state', (s) => {
   if (id) receive(s)
 })
 function receive(s) {
+  if (s.result) stopEngine()
   if (id && s.running && !state?.running)
     board.scrollIntoView({ block: 'center' })
   if (s.result && !$('#reportForm') && !$('#review') && !$('#reportList'))
@@ -391,7 +471,7 @@ function receive(s) {
       : turn === me
         ? 'Your turn'
         : mode === 1
-          ? 'Computer thinking'
+          ? 'Stockfish thinking'
           : 'Opponent’s turn')
   panel.innerHTML =
     '<h2>' +
@@ -419,6 +499,7 @@ function receive(s) {
     (s.result ? 'New game' : icon('flag') + 'Resign') +
     '</button></div>'
   const list = $('.moves')
+  if (s.result) review(list.parentElement, s.moves, mode === 2 ? null : me)
   if (id && !(s.players?.w && s.players?.w.name === s.players?.b?.name)) {
     const room = id
     const button = document.createElement('button')
@@ -487,30 +568,70 @@ function receive(s) {
   }
   if (mode === 1 && turn !== me && !s.result)
     setTimeout(() => {
-      if (state === s) computer()
+      if (state === s) computer(s)
     }, 450)
 }
-function computer() {
-  const value = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
-  let best = -Infinity,
-    pick
-  for (const m of position.moves({ verbose: true })) {
-    position.move(m)
-    const replies = position.moves({ verbose: true })
-    const score = position.isCheckmate()
-      ? 1000
-      : (value[m.captured] || 0) +
-        (m.promotion ? 8 : 0) -
-        Math.max(0, ...replies.map((r) => value[r.captured] || 0)) +
-        (position.inCheck() ? 0.4 : 0) +
-        Math.random() * 0.5
-    position.undo()
-    if (score > best) {
-      pick = m
-      best = score
+function stopEngine() {
+  clearTimeout(engineTimeout)
+  engine?.terminate()
+  engine = null
+}
+function computer(snapshot) {
+  function failed() {
+    if (state !== snapshot) return
+    stopEngine()
+    modal(
+      'Stockfish unavailable',
+      '<p>The engine could not load. Check your connection and try again.</p><button class="primary">Retry</button><button class="join">New game</button>',
+    )
+    $('dialog .primary').onclick = () => {
+      dialog.close()
+      if (state === snapshot) computer(snapshot)
+    }
+    $('dialog .join').onclick = () => {
+      dialog.close()
+      reset()
     }
   }
-  submit(pick)
+  try {
+    engine ??= new Worker('/engine/stockfish-19-lite-single.js')
+    engine.onerror = failed
+    engineTimeout = setTimeout(failed, 15000)
+    engine.onmessage = ({ data }) => {
+      if (state !== snapshot) return
+      if (data === 'uciok') {
+        engine.postMessage(
+          'setoption name Skill Level value ' + [0, 5, 12, 20][strength],
+        )
+        engine.postMessage('isready')
+      } else if (data === 'readyok') {
+        const moves = position
+          .history({ verbose: true })
+          .map((m) => m.from + m.to + (m.promotion || ''))
+        engine.postMessage(
+          'position startpos' +
+            (moves.length ? ' moves ' + moves.join(' ') : ''),
+        )
+        engine.postMessage(
+          'go depth ' +
+            [2, 6, 11, 18][strength] +
+            ' movetime ' +
+            [120, 250, 500, 1100][strength],
+        )
+      } else if (data.startsWith('bestmove ')) {
+        clearTimeout(engineTimeout)
+        const best = data.split(' ')[1]
+        const legal = position
+          .moves({ verbose: true })
+          .find((m) => m.from + m.to + (m.promotion || '') === best)
+        if (!legal) return failed()
+        submit(legal)
+      }
+    }
+    engine.postMessage('uci')
+  } catch {
+    failed()
+  }
 }
 function clocks() {
   const elapsed = performance.now() - stamp
@@ -592,7 +713,7 @@ function draw(animate = false) {
         : mine
           ? 'You'
           : mode === 1
-            ? 'Computer'
+            ? 'Stockfish · ' + bots[strength]
             : 'Opponent'
     const player = id
       ? state?.players?.[c]
@@ -661,10 +782,14 @@ function submit(m) {
     return
   }
   if (!game) {
-    if (mode === 0) {
+    if (mode === 0 || mode === 3) {
       dropped = null
       draw()
-      toast('Create an invite link to play with a friend')
+      toast(
+        mode === 3
+          ? 'Find a match to play'
+          : 'Create an invite link to play with a friend',
+      )
       return
     }
     game = new Game(time, me)
@@ -898,6 +1023,7 @@ board.onclick = (e) => {
 setup()
 initProfile(modal, toast, (refresh = true) => {
   if (refresh && socket.disconnect) socket.disconnect().connect()
+  if (search) return
   if (!id && !state) setup()
   else draw()
 })

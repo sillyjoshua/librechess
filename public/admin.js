@@ -15,17 +15,18 @@ export function playerManager({
   refresh,
   toast,
 }) {
-  async function open(name, returnToReport) {
+  async function open(name, returnToReport, backLabel = 'Back to report') {
     modal('Manage player', '<p id="adminLoad">Loading player…</p>')
     const loading = dialog.querySelector('#adminLoad')
     try {
       const result = await request('admin', { section: 'view', name })
-      if (loading.isConnected && dialog.open) show(result, returnToReport)
+      if (loading.isConnected && dialog.open)
+        show(result, returnToReport, backLabel)
     } catch (e) {
       loading.textContent = e.message
     }
   }
-  function show(data, returnToReport) {
+  function show(data, returnToReport, backLabel) {
     const { profile: user, ban, revision } = data
     const { name } = user
     function form(title, section, content, fields, submit = 'Save changes') {
@@ -35,7 +36,8 @@ export function playerManager({
         <p role="alert"></p><div class="adminActions"><button type="button" class="tile">Back</button><button class="primary ${section === 'moderation' && !ban ? 'danger' : ''}">${submit}</button></div></form>`,
       )
       const f = dialog.querySelector('form')
-      f.querySelector('.tile').onclick = () => show(data, returnToReport)
+      f.querySelector('.tile').onclick = () =>
+        show(data, returnToReport, backLabel)
       f.onsubmit = async (e) => {
         e.preventDefault()
         const values = Object.fromEntries(new FormData(f))
@@ -50,7 +52,8 @@ export function playerManager({
             fields: changes,
           })
           refresh(result.profile)
-          if (f.isConnected && dialog.open) show(result, returnToReport)
+          if (f.isConnected && dialog.open)
+            show(result, returnToReport, backLabel)
           toast('Saved changes for ' + name)
         } catch (err) {
           f.querySelector('[role=alert]').textContent = err.message
@@ -150,42 +153,102 @@ export function playerManager({
         }),
       )
     }
-    function moderate() {
+    const restrictionName = {
+      lock: 'Online lock',
+      temp: 'Temporary ban',
+      ban: 'Permanent ban',
+    }
+    function changeRole() {
       form(
-        ban ? 'Lift fair-play ban?' : 'Ban for unfair play?',
+        'Staff role',
+        'role',
+        '<p>Admins edit players and review reports. Mods can only apply or lift restrictions on regular players.</p>' +
+          ['Player', 'Mod', 'Admin']
+            .map(
+              (role) =>
+                '<label class="picture"><input type="radio" name="role" value="' +
+                role +
+                '" ' +
+                ((user.role || 'Player') === role ? 'checked' : '') +
+                '>' +
+                role +
+                '</label>',
+            )
+            .join(''),
+        (v) => ({ role: v.role === 'Player' ? null : v.role }),
+      )
+    }
+    function moderate(kind) {
+      const duration =
+        kind === 'ban'
+          ? ''
+          : '<label>Duration<select name="minutes">' +
+            (kind === 'lock' ? '<option value="0">Until lifted</option>' : '') +
+            [
+              [1, '1 minute'],
+              [15, '15 minutes'],
+              [60, '1 hour'],
+              [1440, '1 day'],
+              [10080, '7 days'],
+              [43200, '30 days'],
+            ]
+              .map(([m, t]) => '<option value="' + m + '">' + t + '</option>')
+              .join('') +
+            '</select></label>'
+      form(
+        ban ? 'Lift restriction?' : restrictionName[kind],
         'moderation',
         ban
           ? '<p>' +
               ban.reason +
               ' · ' +
               new Date(ban.date).toLocaleDateString() +
-              '</p><p>This player will be able to sign in again.</p>'
-          : '<p>Choose the violation you verified. This signs the player out and cancels active games without changing Elo.</p>' +
+              '</p><p>This restores account access and online play.</p>'
+          : (kind === 'lock'
+              ? '<p>Blocks online play. This player can still sign in, play Stockfish and play locally.</p>'
+              : '<p>Signs the player out and blocks sign-in. Active games are cancelled without changing Elo.</p>') +
               reasons
                 .map(
                   (reason, i) =>
                     `<label class="picture"><input type="radio" name="reason" value="${i}" required>${reason}</label>`,
                 )
-                .join(''),
-        (v) => ({ reason: ban ? null : reasons[v.reason] }),
-        ban ? 'Lift ban' : 'Ban account',
+                .join('') +
+              duration,
+        (v) => ({
+          kind,
+          minutes: Number(v.minutes || 0),
+          reason: ban ? null : reasons[v.reason],
+        }),
+        ban
+          ? 'Lift restriction'
+          : kind === 'lock'
+            ? 'Lock online'
+            : 'Ban account',
       )
     }
-    const actions = [
-      ['Edit profile', info],
-      ['Badges', () => manageBadges(user)],
-      ['Rating and results', results],
-      ['Lichess ratings', () => external('lichess')],
-      ['Chess.com ratings', () => external('chesscom')],
-    ]
-    if (user.role !== 'Owner')
-      actions.push([ban ? 'Lift ban' : 'Ban for unfair play', moderate])
-    if (returnToReport) actions.push(['Back to report', returnToReport])
+    const actions = data.canEdit
+      ? [
+          ['Edit profile', info],
+          ['Badges', () => manageBadges(user)],
+          ['Rating and results', results],
+          ['Lichess ratings', () => external('lichess')],
+          ['Chess.com ratings', () => external('chesscom')],
+        ]
+      : []
+    if (data.canAssign) actions.push(['Staff role', changeRole])
+    if (data.canModerate) {
+      if (ban) actions.push(['Lift restriction', () => moderate(ban.kind)])
+      else
+        for (const kind of ['lock', 'temp', 'ban'])
+          actions.push([restrictionName[kind], () => moderate(kind)])
+    }
+    if (returnToReport) actions.push([backLabel, returnToReport])
     modal(
       'Manage player',
       `<div id="adminPanel"><div class="identity">${avatar(user.picture !== 'raccoon')}<strong>${name}</strong>${badge(user)}</div>
-      ${ban ? '<p>Account banned · ' + ban.reason + '</p>' : ''}
-      ${actions.map(([label], i) => '<button class="tile ' + (actions[i][1] === moderate ? 'moderate' : '') + '">' + label + icon('arrow') + '</button>').join('')}</div>`,
+      ${ban ? '<p>' + restrictionName[ban.kind] + ' · ' + ban.reason + '<br>' + (ban.until ? 'Expires ' + new Date(ban.until).toLocaleString() : 'Until lifted') + '</p>' : ''}
+      ${!data.canEdit && !data.canModerate ? '<p>This account is protected.</p>' : ''}
+      ${actions.map(([label]) => '<button class="tile ' + (Object.values(restrictionName).includes(label) ? 'moderate' : '') + '">' + label + icon('arrow') + '</button>').join('')}</div>`,
     )
     dialog
       .querySelectorAll('#adminPanel button')

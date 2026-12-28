@@ -87,7 +87,7 @@ The server records both players together in one versioned ratings record in SQLi
 ## Play
 
 - Match pairs you with another waiting player on this server using the same time control and Casual or Rated setting. Colors are random. Sign in for rated matchmaking. Keep the search tab open. A disconnected ticket stops matching after 16 seconds without a heartbeat.
-- Computer runs Stockfish 19 Lite in a browser worker. Bean, Moss, Kite, Nova, Flint, Onyx, Vega and Atlas use progressively higher limits on skill, search depth and thinking time. They are not calibrated Elo ratings. The single-threaded engine loads on demand. [Stockfish.js 19.0.2 source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and the GPLv3 license at /stockfish-license accompany the engine.
+- Computer runs Stockfish 19 Lite in a browser worker. Bean, Moss, Kite, Nova, Flint, Onyx, Vega and Atlas use Stockfish's UCI_LimitStrength and UCI_Elo options with targets of 1320, 1450, 1600, 1850, 2100, 2450, 2800 and 3190 respectively. Device speed, depth and time caps affect actual strength. These targets are separate from player ratings. The single-threaded engine loads on demand. [Stockfish.js 19.0.2 source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and the GPLv3 license at /stockfish-license accompany the engine.
 
 - Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
 - Right-drag to draw a private arrow. On a touchscreen, tap the arrow beside the bottom clock and drag. Repeat the same arrow to remove it. Tap the arrow button again to return to play. A normal board click or Escape clears annotations.

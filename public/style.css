@@ -1256,8 +1256,19 @@ dialog #review .piece {
   gap: 6px;
 }
 .grid.levels button {
+  height: 60px;
   flex-direction: column;
   gap: 1px;
+}
+.levels span {
+  font-size: 11px;
+  color: var(--accent);
+}
+.botNote {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
 }
 .levels small {
   font-weight: 500;

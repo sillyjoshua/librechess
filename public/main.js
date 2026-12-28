@@ -41,14 +41,14 @@ let premove,
 const arrows = new Set()
 const reported = new Set()
 const bots = [
-  { name: 'Bean', level: 'Rookie', skill: 0, depth: 1, ms: 80 },
-  { name: 'Moss', level: 'Easy', skill: 0, depth: 2, ms: 120 },
-  { name: 'Kite', level: 'Learner', skill: 2, depth: 4, ms: 175 },
-  { name: 'Nova', level: 'Medium', skill: 5, depth: 6, ms: 250 },
-  { name: 'Flint', level: 'Club', skill: 8, depth: 8, ms: 350 },
-  { name: 'Onyx', level: 'Hard', skill: 12, depth: 11, ms: 500 },
-  { name: 'Vega', level: 'Elite', skill: 16, depth: 14, ms: 750 },
-  { name: 'Atlas', level: 'Expert', skill: 20, depth: 18, ms: 1100 },
+  { name: 'Bean', level: 'Rookie', elo: 1320, depth: 1, ms: 80 },
+  { name: 'Moss', level: 'Easy', elo: 1450, depth: 2, ms: 120 },
+  { name: 'Kite', level: 'Learner', elo: 1600, depth: 4, ms: 175 },
+  { name: 'Nova', level: 'Medium', elo: 1850, depth: 6, ms: 250 },
+  { name: 'Flint', level: 'Club', elo: 2100, depth: 8, ms: 350 },
+  { name: 'Onyx', level: 'Hard', elo: 2450, depth: 11, ms: 500 },
+  { name: 'Vega', level: 'Elite', elo: 2800, depth: 14, ms: 750 },
+  { name: 'Atlas', level: 'Expert', elo: 3190, depth: 18, ms: 1100 },
 ]
 let strength = 3,
   engine,
@@ -197,9 +197,18 @@ function setup() {
         ) +
         grid(
           'levels',
-          bots.map((bot) => bot.name + '<small>' + bot.level + '</small>'),
+          bots.map(
+            (bot) =>
+              bot.name +
+              '<small>' +
+              bot.level +
+              '</small><span>' +
+              bot.elo +
+              ' Elo</span>',
+          ),
           strength,
         ) +
+        '<div class="botNote">Elo targets are approximate. Strength varies with device speed and search limits.</div>' +
         '</div>'
       : '') +
     (mode === 3
@@ -613,9 +622,8 @@ function computer(snapshot) {
     engine.onmessage = ({ data }) => {
       if (state !== snapshot) return
       if (data === 'uciok') {
-        engine.postMessage(
-          'setoption name Skill Level value ' + bots[strength].skill,
-        )
+        engine.postMessage('setoption name UCI_LimitStrength value true')
+        engine.postMessage('setoption name UCI_Elo value ' + bots[strength].elo)
         engine.postMessage('isready')
       } else if (data === 'readyok') {
         const moves = position
@@ -723,7 +731,7 @@ function draw(animate = false) {
         : mine
           ? 'You'
           : mode === 1
-            ? bots[strength].name + ' · ' + bots[strength].level
+            ? bots[strength].name + ' · ≈' + bots[strength].elo + ' Elo'
             : 'Opponent'
     const player = id
       ? state?.players?.[c]

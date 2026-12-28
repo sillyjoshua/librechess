@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>LibreChess · Play chess</title>
+    <link rel="icon" href="/knight.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="importmap">
+      { "imports": { "chess.js": "/chess.js" } }
+    </script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a class="brand" href="/"
+          ><img src="/knight.svg" alt="" />Libre<span>Chess</span></a
+        >
+        <button id="play" class="active" data-icon="swords">Play</button>
+        <button id="host" data-icon="server">Host a server</button>
+        <div id="status">Connecting</div>
+        <button id="sound" aria-label="Toggle sound"></button>
+        <button id="settings" data-icon="gear" aria-label="Settings"></button>
+      </nav>
+    </header>
+    <main>
+      <section id="table">
+        <div class="player"></div>
+        <div id="board" aria-label="Chessboard"></div>
+        <div class="player"></div>
+      </section>
+      <aside></aside>
+    </main>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

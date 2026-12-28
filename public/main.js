@@ -1,0 +1,575 @@
+import { Chess } from 'chess.js'
+import { Game, times, other } from './game.js'
+import { icon, avatar, piece } from './art.js'
+const $ = (s) => document.querySelector(s),
+  panel = $('aside'),
+  board = $('#board'),
+  dialog = $('dialog'),
+  socket = io()
+const names = { w: 'White', b: 'Black' },
+  types = {
+    p: 'pawn',
+    n: 'knight',
+    b: 'bishop',
+    q: 'queen',
+    k: 'king',
+    r: 'rook',
+  }
+let mode = 0,
+  time = 6,
+  side = 1,
+  me = 'w',
+  bottom = 'w',
+  game,
+  state,
+  id,
+  selected,
+  position = new Chess(),
+  stamp,
+  toastTimer,
+  audio
+let sound = localStorage.sound !== 'off',
+  hints = localStorage.hints !== 'off'
+const pending = new URLSearchParams(location.search)
+  .get('game')
+  ?.match(/^[a-f0-9]{12}$/)?.[0]
+for (const el of document.querySelectorAll('[data-icon]'))
+  el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon))
+function toast(message) {
+  $('#toast').textContent = message
+  $('#toast').className = 'show'
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => ($('#toast').className = ''), 3000)
+}
+function modal(title, content) {
+  dialog.innerHTML =
+    '<button class="close" aria-label="Close">' +
+    icon('close') +
+    '</button><h2>' +
+    title +
+    '</h2>' +
+    content
+  $('.close').onclick = () => dialog.close()
+  dialog.showModal()
+}
+function soundIcon() {
+  $('#sound').innerHTML = icon(sound ? 'sound' : 'mute')
+}
+soundIcon()
+document.addEventListener('pointerdown', () => {
+  if (sound && window.AudioContext) audio ??= new AudioContext()
+})
+function clickSound() {
+  if (!sound || !audio) return
+  const o = audio.createOscillator(),
+    v = audio.createGain(),
+    t = audio.currentTime
+  o.frequency.value = 420
+  o.frequency.exponentialRampToValueAtTime(100, t + 0.07)
+  v.gain.value = 0.16
+  v.gain.exponentialRampToValueAtTime(0.001, t + 0.09)
+  o.connect(v).connect(audio.destination)
+  o.start()
+  o.stop(t + 0.1)
+}
+$('#sound').onclick = () => {
+  sound = !sound
+  localStorage.sound = sound ? 'on' : 'off'
+  soundIcon()
+  clickSound()
+}
+$('#host').onclick = () => {
+  modal(
+    'Host a server',
+    '<p>Create your own site with a free Vercel Hobby account and private Blob storage.</p><a class="tile" href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsillyjoshua%2Flibrechess&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D">Deploy to Vercel</a><p><b>Home server</b><br>Install Node.js 24. Run <code>npm ci</code> and <code>npm start</code> in the folder. Open your server’s address on port 3000.</p><p><b>Render</b><br>Create a Blueprint from the repository using render.yaml. Restarts clear games.</p><a class="primary" href="/source.zip">' +
+      icon('code') +
+      ' Download source</a>',
+  )
+}
+$('#settings').onclick = () => {
+  modal(
+    'Board settings',
+    '<button class="tile" id="hints"></button><button class="tile" id="flip">' +
+      icon('flip') +
+      ' Flip board</button>',
+  )
+  const update = () =>
+    ($('#hints').textContent = 'Show legal moves · ' + (hints ? 'On' : 'Off'))
+  update()
+  $('#hints').onclick = () => {
+    hints = !hints
+    localStorage.hints = hints ? 'on' : 'off'
+    update()
+    draw()
+  }
+  $('#flip').onclick = () => {
+    bottom = other(bottom)
+    draw()
+    dialog.close()
+  }
+}
+$('#play').onclick = () => panel.scrollIntoView({ block: 'nearest' })
+function grid(group, items, current) {
+  return (
+    '<div class="grid ' +
+    group +
+    '">' +
+    items
+      .map(
+        (v, i) =>
+          '<button aria-pressed="' +
+          (i === current) +
+          '" class="' +
+          (i === current ? 'chosen' : '') +
+          '">' +
+          v +
+          '</button>',
+      )
+      .join('') +
+    '</div>'
+  )
+}
+function label(i, t) {
+  return '<div class="label">' + icon(i) + t + '</div>'
+}
+function setup() {
+  panel.innerHTML =
+    '<h2>' +
+    icon('swords') +
+    'New game</h2>' +
+    grid(
+      'modes',
+      [
+        icon('friend') + 'Friend',
+        icon('bot') + 'Computer',
+        icon('local') + 'Local',
+      ],
+      mode,
+    ) +
+    '<div>' +
+    label('clock', 'Time control') +
+    grid(
+      'times',
+      times.map(([m, s]) => (s ? m + ' + ' + s : m + ' min')),
+      time,
+    ) +
+    '</div>' +
+    (mode === 2
+      ? ''
+      : '<div>' +
+        label('friend', 'Play as') +
+        grid(
+          'sides',
+          [
+            piece('w', 'k') + 'White',
+            '<span class="mixed"></span>Random',
+            piece('b', 'k') + 'Black',
+          ],
+          side,
+        ) +
+        '</div>') +
+    '<div><button class="primary" id="start">' +
+    (mode === 0
+      ? icon('link') + 'Create invite link'
+      : icon('swords') + 'Start game') +
+    '</button><button class="join" id="join">' +
+    icon('arrow') +
+    'Join a game</button></div>'
+  for (const group of ['modes', 'times', 'sides'])
+    document.querySelectorAll('.' + group + ' button').forEach(
+      (el, i) =>
+        (el.onclick = () => {
+          if (group === 'modes') mode = i
+          if (group === 'times') time = i
+          if (group === 'sides') side = i
+          bottom = me = side === 2 && mode !== 2 ? 'b' : 'w'
+          selected = null
+          setup()
+        }),
+    )
+  $('#start').onclick = () => {
+    const c = ['w', null, 'b'][side]
+    if (!mode) {
+      if (!socket.connected) return toast('Waiting for the server to reconnect')
+      $('#start').disabled = true
+      socket.emit('create', time, c)
+    } else {
+      game = new Game(time, c)
+      me = bottom = mode === 2 ? 'w' : game.host
+      game.start = Date.now()
+      receive(game.state())
+      board.scrollIntoView({ block: 'center' })
+    }
+  }
+  $('#join').onclick = () => joinForm('')
+  draw()
+}
+function joinForm(code) {
+  modal(
+    'Join a game',
+    '<form><input required aria-label="Game link or code" placeholder="Invite link or game code" autofocus><button class="primary">Join game</button></form>',
+  )
+  $('input').value = code
+  $('form').onsubmit = (e) => {
+    e.preventDefault()
+    const value = $('input').value.trim()
+    const key = value
+      .match(/(?:^|[?&]game=)([a-f0-9]{12})(?:$|[&#])/i)?.[1]
+      ?.toLowerCase()
+    if (!key) return toast('Enter a valid invite link or code')
+    if (!socket.connected) return toast('Waiting for the server to reconnect')
+    dialog.close()
+    socket.emit('join', key, localStorage.getItem(key))
+  }
+}
+function reset() {
+  if (id) socket.emit('cancel')
+  history.replaceState(null, '', '/')
+  id = game = state = selected = null
+  position = new Chess()
+  bottom = me = side === 2 && mode !== 2 ? 'b' : 'w'
+  setup()
+}
+function connection() {
+  $('#status').className = socket.connected ? 'online' : ''
+  $('#status').textContent = socket.connected ? 'Server online' : 'Reconnecting'
+}
+socket.on('disconnect', () => {
+  connection()
+  if ($('#start')) $('#start').disabled = false
+})
+socket.on('connect', () => {
+  connection()
+  if (id) socket.emit('join', id, localStorage.getItem(id))
+  else if (pending && location.search && !state) {
+    if (localStorage.getItem(pending))
+      socket.emit('join', pending, localStorage.getItem(pending))
+    else joinForm(pending)
+  }
+})
+socket.on('problem', (msg) => {
+  toast(msg)
+  reset()
+})
+socket.on('seat', (data) => {
+  id = data.id
+  me = bottom = data.color
+  mode = 0
+  localStorage.setItem(id, data.key)
+  history.replaceState(null, '', '/?game=' + id)
+})
+socket.on('state', (s) => {
+  if (id) receive(s)
+})
+function receive(s) {
+  if (id && s.running && !state?.running)
+    board.scrollIntoView({ block: 'center' })
+  if (s.result) dialog.close()
+  if (state && s.moves.length > state.moves.length) clickSound()
+  state = s
+  stamp = performance.now()
+  time = s.time
+  selected = null
+  position = new Chess()
+  for (const san of s.moves) position.move(san)
+  draw()
+  if (!s.running) {
+    panel.innerHTML =
+      '<h2>' +
+      icon('link') +
+      'Invite a friend</h2><p>Send this link to your opponent. The clock starts when they join.</p><input aria-label="Invite link" readonly><button class="primary">Copy invite link</button><p>Game code · ' +
+      id +
+      '<br>You’re playing ' +
+      names[me] +
+      '.</p><button class="tile">Cancel game</button>'
+    $('aside input').value = location.href
+    $('aside .primary').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(location.href)
+        toast('Invite link copied')
+      } catch {
+        $('aside input').select()
+        toast('Link selected. Copy it to share.')
+      }
+    }
+    $('aside .tile').onclick = reset
+    return
+  }
+  const turn = position.turn()
+  const title =
+    s.result ||
+    (mode === 2
+      ? names[turn] + ' to move'
+      : turn === me
+        ? 'Your turn'
+        : mode === 1
+          ? 'Computer thinking'
+          : 'Opponent’s turn')
+  panel.innerHTML =
+    '<h2>' +
+    icon('swords') +
+    title +
+    '</h2><div>' +
+    label('clock', 'Moves') +
+    '<div class="moves"></div></div><div class="row"><button class="tile" id="turn">' +
+    icon('flip') +
+    'Flip</button><button class="tile" id="end">' +
+    (s.result ? 'New game' : icon('flag') + 'Resign') +
+    '</button></div>'
+  const list = $('.moves')
+  list.innerHTML =
+    s.moves
+      .map(
+        (m, i) =>
+          (i % 2 ? '' : '<span>' + (i / 2 + 1) + '.</span>') +
+          '<span>' +
+          m +
+          '</span>',
+      )
+      .join('') || '<p style="grid-column:1/-1">Waiting for the first move</p>'
+  list.scrollTop = list.scrollHeight
+  list.onscroll = () =>
+    (list.style.maskImage =
+      'linear-gradient(' +
+      (list.scrollTop ? 'transparent,black 20px' : 'black,black') +
+      ',' +
+      (list.scrollHeight - list.clientHeight - list.scrollTop > 1
+        ? 'black calc(100% - 20px),transparent'
+        : 'black,black') +
+      ')')
+  list.onscroll()
+  $('#turn').onclick = () => {
+    bottom = other(bottom)
+    draw()
+  }
+  $('#end').onclick = () => {
+    if (s.result) return reset()
+    modal('Resign game?', '<button class="primary">Resign</button>')
+    $('dialog .primary').onclick = () => {
+      dialog.close()
+      if (id) socket.emit('resign')
+      else {
+        game.result =
+          names[other(mode === 2 ? position.turn() : me)] +
+          ' wins by resignation'
+        receive(game.state())
+      }
+    }
+  }
+  if (mode === 1 && turn !== me && !s.result)
+    setTimeout(() => {
+      if (state === s) computer()
+    }, 450)
+}
+function computer() {
+  const value = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+  let best = -Infinity,
+    pick
+  for (const m of position.moves({ verbose: true })) {
+    position.move(m)
+    const replies = position.moves({ verbose: true })
+    const score = position.isCheckmate()
+      ? 1000
+      : (value[m.captured] || 0) +
+        (m.promotion ? 8 : 0) -
+        Math.max(0, ...replies.map((r) => value[r.captured] || 0)) +
+        (position.inCheck() ? 0.4 : 0) +
+        Math.random() * 0.5
+    position.undo()
+    if (score > best) {
+      pick = m
+      best = score
+    }
+  }
+  submit(pick)
+}
+function clocks() {
+  const elapsed = performance.now() - stamp
+  for (const el of document.querySelectorAll('.clock')) {
+    const c = el.dataset.c,
+      active = state?.running && !state.result && position.turn() === c
+    let ms = (state?.ms[c] ?? times[time][0] * 60000) - (active ? elapsed : 0)
+    const sec = Math.max(0, Math.ceil(ms / 1000))
+    el.lastElementChild.textContent = [Math.floor(sec / 60), sec % 60]
+      .map((v) => String(v).padStart(2, '0'))
+      .join(':')
+    if (active && ms <= 0 && game) {
+      game.tick()
+      if (game.result) return receive(game.state())
+    }
+  }
+}
+setInterval(clocks, 150)
+function draw() {
+  const last = position.history({ verbose: true }).at(-1)
+  const targets =
+    hints && selected
+      ? position.moves({ square: selected, verbose: true }).map((m) => m.to)
+      : []
+  let html = ''
+  for (let i = 0; i < 64; i++) {
+    const j = bottom === 'w' ? i : 63 - i,
+      x = j % 8,
+      y = Math.floor(j / 8),
+      file = 'abcdefgh'[x],
+      rank = 8 - y,
+      sq = file + rank,
+      p = position.get(sq)
+    const cls = [
+      (x + y) % 2 ? 'dark' : '',
+      sq === selected ? 'selected' : '',
+      targets.includes(sq) ? 'target' : '',
+      p ? 'capture' : '',
+      [last?.from, last?.to].includes(sq) ? 'last' : '',
+      p?.type === 'k' && p.color === position.turn() && position.inCheck()
+        ? 'check'
+        : '',
+    ].join(' ')
+    html +=
+      '<button class="square ' +
+      cls +
+      '" data-sq="' +
+      sq +
+      '" aria-label="' +
+      sq +
+      (p ? ' ' + names[p.color] + ' ' + types[p.type] : '') +
+      '">' +
+      (i % 8 ? '' : '<small>' + rank + '</small>') +
+      (i < 56 ? '' : '<small class="file">' + file + '</small>') +
+      (p ? piece(p.color, p.type) : '') +
+      '</button>'
+  }
+  board.innerHTML = html
+  document.querySelectorAll('.player').forEach((el, i) => {
+    const c = i ? bottom : other(bottom),
+      mine = c === me
+    const name =
+      mode === 2
+        ? names[c]
+        : mine
+          ? 'You'
+          : mode === 1
+            ? 'Computer'
+            : 'Opponent'
+    el.innerHTML =
+      avatar(mine) +
+      name +
+      '<div data-c="' +
+      c +
+      '" class="clock ' +
+      (c === 'w' ? 'white ' : '') +
+      (state?.running && !state.result && position.turn() === c ? 'turn' : '') +
+      '">' +
+      icon('clock') +
+      '<span></span></div>'
+  })
+  clocks()
+}
+function submit(m) {
+  if (id) {
+    if (socket.connected)
+      socket.emit('move', { from: m.from, to: m.to, promotion: m.promotion })
+    else toast('Reconnecting')
+    return
+  }
+  if (!game) {
+    if (mode === 0) {
+      toast('Create an invite link to play with a friend')
+      return
+    }
+    game = new Game(time, me)
+    game.start = Date.now()
+  }
+  game.play(m, position.turn())
+  receive(game.state())
+}
+function choose(sq) {
+  if (
+    state?.result ||
+    (state && !state.running) ||
+    (mode !== 2 && position.turn() !== me)
+  )
+    return
+  const p = position.get(sq)
+  if (selected) {
+    const m = position
+      .moves({ square: selected, verbose: true })
+      .find((m) => m.to === sq)
+    if (m) {
+      if (m.promotion) {
+        modal(
+          'Promote pawn',
+          '<div class="row">' +
+            ['q', 'r', 'b', 'n']
+              .map(
+                (t) =>
+                  '<button class="tile" aria-label="' +
+                  types[t] +
+                  '" data-type="' +
+                  t +
+                  '">' +
+                  piece(position.turn(), t) +
+                  '</button>',
+              )
+              .join('') +
+            '</div>',
+        )
+        dialog.querySelectorAll('[data-type]').forEach(
+          (b) =>
+            (b.onclick = () => {
+              dialog.close()
+              submit({ from: m.from, to: sq, promotion: b.dataset.type })
+            }),
+        )
+        return
+      }
+      return submit(m)
+    }
+  }
+  selected = p?.color === position.turn() && selected !== sq ? sq : null
+  draw()
+}
+let drag
+board.onpointerdown = (e) => {
+  const b = e.target.closest('button')
+  if (!b || e.button !== 0) return
+  const sq = b.dataset.sq
+  if (position.get(sq)?.color === position.turn()) {
+    drag = { sq, x: e.clientX, y: e.clientY }
+    board.setPointerCapture(e.pointerId)
+  } else choose(sq)
+}
+board.onpointermove = (e) => {
+  if (!drag) return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (!drag.moved && Math.hypot(dx, dy) > 5) {
+    drag.moved = true
+    if (selected !== drag.sq) choose(drag.sq)
+  }
+  if (drag.moved && selected === drag.sq) {
+    const el = $('[data-sq="' + selected + '"] .piece')
+    el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'
+    el.style.zIndex = 2
+  }
+}
+board.onpointerup = (e) => {
+  if (!drag) return
+  const dest = document
+    .elementFromPoint(e.clientX, e.clientY)
+    ?.closest('[data-sq]')?.dataset.sq
+  if (!drag.moved) choose(drag.sq)
+  else {
+    draw()
+    if (dest && dest !== drag.sq) choose(dest)
+  }
+  drag = null
+}
+board.onpointercancel = () => {
+  drag = null
+  draw()
+}
+board.onclick = (e) => {
+  if (e.detail === 0) choose(e.target.closest('button').dataset.sq)
+}
+setup()

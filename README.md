@@ -50,6 +50,10 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 ## Play
 
+- Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
+- Right-drag to draw a private arrow. On a touchscreen, tap the arrow beside the bottom clock and drag. Repeat the same arrow to remove it. Tap the arrow button again to return to play. A normal board click or Escape clears annotations.
+- During a friend's or computer's turn, click or drag your piece to queue one premove. Red squares show the pending move. Cancel with Escape, the premove button, or a normal board click. The browser submits it when the opponent's move arrives if still legal. Premoves promote to a queen. Keep the tab active because connection and polling delays count against the clock.
+
 Choose a clock and color, then create an invite. The first visitor to join takes the open seat. Keep the link private. Use separate browser profiles or devices for two players. Reopening the same room URL in the same browser restores your seat using local storage. Clocks keep running while disconnected. Unjoined rooms expire after an hour. Local games and computer games end on refresh.
 
 Click two squares or drag. A clock such as 3 + 2 gives each player three minutes and adds two seconds per move. Repetition and fifty-move draws are automatic. A flag awards a win to the other player. This is for casual play. There are no accounts, tournament adjudication, persistent ratings or anti-cheat service.

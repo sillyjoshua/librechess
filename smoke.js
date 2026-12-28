@@ -9,7 +9,25 @@ try {
   })
   const second = await browser.newPage({
     viewport: { width: 390, height: 844 },
+    hasTouch: true,
   })
+  first.setDefaultTimeout(12000)
+  second.setDefaultTimeout(12000)
+  const errors = []
+  for (const page of [first, second])
+    page.on('pageerror', (e) => errors.push(e.message))
+  async function arrow(page, from, to) {
+    const center = async (sq) => {
+      const { x, y, width, height } = await page
+        .locator('[data-sq=' + sq + ']')
+        .boundingBox()
+      return [x + width / 2, y + height / 2]
+    }
+    await page.mouse.move(...(await center(from)))
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(...(await center(to)), { steps: 5 })
+    await page.mouse.up({ button: 'right' })
+  }
   const move = async (page, from, to) => {
     for (const square of [from, to])
       await page.click('[data-sq=' + square + ']')
@@ -22,10 +40,36 @@ try {
   await second.goto(first.url())
   await second.click('form button')
   await first.waitForSelector('#end')
+  await second.waitForSelector('#end')
+  await arrow(first, 'g1', 'f3')
+  await arrow(first, 'e2', 'e4')
+  assert.equal(await first.locator('#arrows path').count(), 2)
+  await arrow(first, 'e2', 'e4')
+  const transform = () =>
+    first.locator('#arrows path').getAttribute('transform')
+  const original = await transform()
+  await first.click('#turn')
+  assert.notEqual(await transform(), original)
+  await first.click('#turn')
+  await second.tap('#annotate')
+  await second.dragAndDrop('[data-sq=e7]', '[data-sq=e5]')
+  assert.equal(await second.locator('#arrows path').count(), 1)
+  await second.tap('#annotate')
+  await move(second, 'd7', 'd5')
+  await second.click('#cancelQueue')
+  assert.equal(await second.locator('.queued').count(), 0)
+  await second.dragAndDrop('[data-sq=e7]', '[data-sq=e5]')
+  assert.equal(await second.locator('.queued').count(), 2)
   await move(first, 'e2', 'e4')
-  await second.waitForSelector('text=e4')
-  await move(second, 'e7', 'e5')
+  assert.equal(await first.locator('#arrows path').count(), 0)
   await first.waitForSelector('text=e5')
+  await second.waitForSelector('.moves span:text-is("e5")')
+  await move(second, 'a7', 'b6')
+  await second.waitForSelector('#cancelQueue')
+  await move(first, 'g1', 'f3')
+  await second.waitForSelector('.moves span:text-is("Nf3")')
+  assert.equal(await second.locator('.queued').count(), 0)
+  assert.equal(await second.textContent('aside h2'), 'Your turn')
   await first.reload()
   await first.waitForSelector('text=e5')
   await first.click('#end')
@@ -41,6 +85,34 @@ try {
   await first.goto(url)
   await first.click('.modes button:last-child')
   await first.click('#start')
+  await first.evaluate(() => {
+    window.slides = []
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      if (this.matches('.piece')) window.slides.push(this.parentNode.dataset.sq)
+      return animate.apply(this, args)
+    }
+  })
+  for (const pair of [
+    ['e2', 'e4'],
+    ['e7', 'e5'],
+    ['g1', 'f3'],
+    ['b8', 'c6'],
+    ['f1', 'c4'],
+    ['g8', 'f6'],
+    ['e1', 'g1'],
+  ])
+    await move(first, ...pair)
+  assert.deepEqual(await first.evaluate(() => window.slides.slice(-2)), [
+    'g1',
+    'f1',
+  ])
+  await first.emulateMedia({ reducedMotion: 'reduce' })
+  await move(first, 'd7', 'd6')
+  assert.equal(await first.evaluate(() => window.slides.length), 8)
+  await first.goto(url)
+  await first.click('.modes button:last-child')
+  await first.click('#start')
   for (const pair of [
     ['f2', 'f3'],
     ['e7', 'e5'],
@@ -49,6 +121,7 @@ try {
   ])
     await move(first, ...pair)
   assert.equal(await first.textContent('aside h2'), 'Black wins by checkmate')
+  assert.deepEqual(errors, [])
   console.log('Online, computer and local play passed')
 } finally {
   await browser.close()

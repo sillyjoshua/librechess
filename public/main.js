@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js'
+import { Chess, SQUARES } from 'chess.js'
 import { Game, times, other } from './game.js'
 import { icon, avatar, piece } from './art.js'
 const $ = (s) => document.querySelector(s),
@@ -30,6 +30,13 @@ let mode = 0,
   audio
 let sound = localStorage.sound !== 'off',
   hints = localStorage.hints !== 'off'
+let premove,
+  drag,
+  marking,
+  arrowMode = false,
+  dropped
+const arrows = new Set()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const pending = new URLSearchParams(location.search)
   .get('game')
   ?.match(/^[a-f0-9]{12}$/)?.[0]
@@ -91,7 +98,7 @@ $('#settings').onclick = () => {
     'Board settings',
     '<button class="tile" id="hints"></button><button class="tile" id="flip">' +
       icon('flip') +
-      ' Flip board</button>',
+      ' Flip board</button><p>Right-drag to draw arrows, or use the arrow button beside the clock. Repeat to remove one. Tap the board outside drawing mode to clear.</p><p>Move during your opponent’s turn to queue a premove. Tap the board or press Escape to cancel.</p>',
   )
   const update = () =>
     ($('#hints').textContent = 'Show legal moves · ' + (hints ? 'On' : 'Off'))
@@ -223,6 +230,7 @@ function joinForm(code) {
   }
 }
 function reset() {
+  clearTools()
   if (id) socket.emit('cancel')
   history.replaceState(null, '', '/')
   id = game = state = selected = null
@@ -265,14 +273,42 @@ function receive(s) {
   if (id && s.running && !state?.running)
     board.scrollIntoView({ block: 'center' })
   if (s.result) dialog.close()
-  if (state && s.moves.length > state.moves.length) clickSound()
+  const advanced = state && s.moves.length === state.moves.length + 1
+  if (advanced) clickSound()
+  if (
+    !state ||
+    s.result ||
+    !s.running ||
+    s.moves.length !== state.moves.length
+  ) {
+    const queued = premove
+    clearTools()
+    if (advanced && !s.result) premove = queued
+  }
   state = s
   stamp = performance.now()
   time = s.time
   selected = null
   position = new Chess()
   for (const san of s.moves) position.move(san)
-  draw()
+  draw(advanced)
+  dropped = null
+  if (premove && position.turn() === me) {
+    const queued = premove
+    premove = null
+    const reply = position
+      .moves({ square: queued.from, verbose: true })
+      .find((m) => m.to === queued.to && (!m.promotion || m.promotion === 'q'))
+    if (reply) {
+      // Send online replies immediately after the transport finishes its update.
+      // Only local games need a pause to finish the computer's animation.
+      const playReply = () => {
+        if (state === s && !selected) submit(reply)
+      }
+      if (id || reducedMotion.matches) queueMicrotask(playReply)
+      else setTimeout(playReply, 155)
+    } else toast('Premove no longer legal')
+  }
   if (!s.running) {
     panel.innerHTML =
       '<h2>' +
@@ -400,12 +436,14 @@ function clocks() {
   }
 }
 setInterval(clocks, 150)
-function draw() {
+function draw(animate = false) {
   const last = position.history({ verbose: true }).at(-1)
   const targets =
-    hints && selected
-      ? position.moves({ square: selected, verbose: true }).map((m) => m.to)
-      : []
+    hints && selected && waiting()
+      ? SQUARES.filter((to) => canQueue(selected, to))
+      : hints && selected
+        ? position.moves({ square: selected, verbose: true }).map((m) => m.to)
+        : []
   let html = ''
   for (let i = 0; i < 64; i++) {
     const j = bottom === 'w' ? i : 63 - i,
@@ -418,6 +456,11 @@ function draw() {
     const cls = [
       (x + y) % 2 ? 'dark' : '',
       sq === selected ? 'selected' : '',
+      premove &&
+      position.turn() !== me &&
+      [premove.from, premove.to].includes(sq)
+        ? 'queued'
+        : '',
       targets.includes(sq) ? 'target' : '',
       p ? 'capture' : '',
       [last?.from, last?.to].includes(sq) ? 'last' : '',
@@ -439,7 +482,14 @@ function draw() {
       (p ? piece(p.color, p.type) : '') +
       '</button>'
   }
-  board.innerHTML = html
+  board.innerHTML =
+    html + '<svg id="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg>'
+  paintArrows()
+  if (animate && last && !reducedMotion.matches) {
+    if (dropped !== last.from + last.to) slide(last.from, last.to)
+    if (last.isKingsideCastle()) slide('h' + last.from[1], 'f' + last.from[1])
+    if (last.isQueensideCastle()) slide('a' + last.from[1], 'd' + last.from[1])
+  }
   document.querySelectorAll('.player').forEach((el, i) => {
     const c = i ? bottom : other(bottom),
       mine = c === me
@@ -454,6 +504,13 @@ function draw() {
     el.innerHTML =
       avatar(mine) +
       name +
+      (i
+        ? '<button title="Draw arrows" aria-label="Draw arrows" aria-pressed="' +
+          arrowMode +
+          '" id="annotate">' +
+          icon('annotate') +
+          '</button>'
+        : '') +
       '<div data-c="' +
       c +
       '" class="clock ' +
@@ -463,17 +520,41 @@ function draw() {
       icon('clock') +
       '<span></span></div>'
   })
+  $('#annotate').onclick = () => {
+    arrowMode = !arrowMode
+    selected = null
+    draw()
+    if (arrowMode) toast('Drag to draw an arrow')
+  }
+  $('#cancelQueue')?.remove()
+  if (premove && position.turn() !== me && $('.moves')) {
+    const button = document.createElement('button')
+    button.id = 'cancelQueue'
+    button.innerHTML =
+      'Premove ' + premove.from + '–' + premove.to + icon('close')
+    button.onclick = () => {
+      premove = null
+      draw()
+    }
+    $('.moves').previousElementSibling.append(button)
+  }
   clocks()
 }
 function submit(m) {
   if (id) {
     if (socket.connected)
       socket.emit('move', { from: m.from, to: m.to, promotion: m.promotion })
-    else toast('Reconnecting')
+    else {
+      dropped = null
+      draw()
+      toast('Reconnecting')
+    }
     return
   }
   if (!game) {
     if (mode === 0) {
+      dropped = null
+      draw()
       toast('Create an invite link to play with a friend')
       return
     }
@@ -483,7 +564,91 @@ function submit(m) {
   game.play(m, position.turn())
   receive(game.state())
 }
+function clearTools() {
+  arrows.clear()
+  arrowMode = false
+  selected = drag = marking = premove = null
+}
+function point(sq) {
+  const x = (sq.charCodeAt(0) - 97) * 100 + 50,
+    y = (8 - Number(sq[1])) * 100 + 50
+  return bottom === 'w' ? [x, y] : [800 - x, 800 - y]
+}
+function slide(from, to) {
+  const el = board.querySelector('[data-sq="' + to + '"] .piece')
+  if (!el) return
+  const [x, y] = point(from),
+    [u, v] = point(to)
+  const scale = board.clientWidth / 800
+  el.animate(
+    [
+      {
+        transform:
+          'translate(' + (x - u) * scale + 'px,' + (y - v) * scale + 'px)',
+        zIndex: 3,
+      },
+      { transform: 'translate(0,0)', zIndex: 3 },
+    ],
+    { duration: 150, easing: 'ease-out' },
+  )
+}
+function paintArrows() {
+  board.classList.toggle('drawing', arrowMode)
+  const paths = new Set(arrows)
+  if (marking?.to) paths.add(marking.from + marking.to)
+  $('#arrows').innerHTML = Array.from(paths, (pair) => {
+    const [x, y] = point(pair.slice(0, 2)),
+      [u, v] = point(pair.slice(2))
+    const angle = (Math.atan2(v - y, u - x) * 180) / Math.PI
+    const len = Math.hypot(u - x, v - y)
+    if (!len) return ''
+    return `<path transform="translate(${x} ${y}) rotate(${angle})" d="M0 -9 H${len - 40} V-24 L${len} 0 L${len - 40} 24 V9 H0 A9 9 0 0 1 0 -9Z"/>`
+  }).join('')
+}
+function waiting() {
+  return mode !== 2 && state?.running && !state.result && position.turn() !== me
+}
+// Premove targets describe movement geometry only. Blockers and checks can
+// change on the opponent's turn, so validate against the next position.
+function canQueue(from, to) {
+  const p = position.get(from)
+  if (!p || p.color !== me || from === to || position.get(to)?.color === me)
+    return false
+  const dx = Math.abs(from.charCodeAt(0) - to.charCodeAt(0))
+  const dy = Math.abs(from[1] - to[1])
+  switch (p.type) {
+    case 'p': {
+      const step = (to[1] - from[1]) * (me === 'w' ? 1 : -1)
+      return (
+        (dx <= 1 && step === 1) ||
+        (!dx && step === 2 && from[1] === (me === 'w' ? '2' : '7'))
+      )
+    }
+    case 'n':
+      return dx * dy === 2
+    case 'b':
+      return dx === dy
+    case 'r':
+      return !dx || !dy
+    case 'q':
+      return !dx || !dy || dx === dy
+    case 'k':
+      return (
+        Math.max(dx, dy) === 1 ||
+        (!dy && dx === 2 && from === (me === 'w' ? 'e1' : 'e8'))
+      )
+  }
+}
 function choose(sq) {
+  if (waiting()) {
+    if (selected && canQueue(selected, sq)) {
+      premove = { from: selected, to: sq }
+      selected = null
+    } else
+      selected = position.get(sq)?.color === me && selected !== sq ? sq : null
+    draw()
+    return
+  }
   if (
     state?.result ||
     (state && !state.running) ||
@@ -529,17 +694,46 @@ function choose(sq) {
   selected = p?.color === position.turn() && selected !== sq ? sq : null
   draw()
 }
-let drag
+function atPointer(e) {
+  return document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-sq]')
+    ?.dataset.sq
+}
+board.oncontextmenu = (e) => e.preventDefault()
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !dialog.open) {
+    clearTools()
+    draw()
+  }
+})
 board.onpointerdown = (e) => {
   const b = e.target.closest('button')
-  if (!b || e.button !== 0) return
+  if (!b || !e.isPrimary || drag || marking) return
   const sq = b.dataset.sq
-  if (position.get(sq)?.color === position.turn()) {
+  if (e.button === 2 || (e.button === 0 && arrowMode)) {
+    e.preventDefault()
+    marking = { from: sq }
+    board.setPointerCapture(e.pointerId)
+    return
+  }
+  if (e.button !== 0) return
+  if (arrows.size || premove) {
+    arrows.clear()
+    premove = null
+    draw()
+  }
+  if (state?.result || (state && !state.running)) return
+  if (position.get(sq)?.color === (waiting() ? me : position.turn())) {
     drag = { sq, x: e.clientX, y: e.clientY }
     board.setPointerCapture(e.pointerId)
   } else choose(sq)
 }
 board.onpointermove = (e) => {
+  if (!e.isPrimary) return
+  if (marking) {
+    marking.to = atPointer(e)
+    paintArrows()
+    return
+  }
   if (!drag) return
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y
@@ -554,19 +748,39 @@ board.onpointermove = (e) => {
   }
 }
 board.onpointerup = (e) => {
+  if (!e.isPrimary) return
+  const dest = atPointer(e)
+  if (marking) {
+    const pair = marking.from + dest
+    if (dest && dest !== marking.from) {
+      if (!arrows.delete(pair)) arrows.add(pair)
+    } else if (dest) {
+      arrows.clear()
+      premove = null
+    }
+    marking = null
+    draw()
+    return
+  }
   if (!drag) return
-  const dest = document
-    .elementFromPoint(e.clientX, e.clientY)
-    ?.closest('[data-sq]')?.dataset.sq
   if (!drag.moved) choose(drag.sq)
   else {
-    draw()
-    if (dest && dest !== drag.sq) choose(dest)
+    if (dest && dest !== drag.sq && selected === drag.sq) {
+      if (
+        !waiting() &&
+        position
+          .moves({ square: drag.sq, verbose: true })
+          .some((m) => m.to === dest && !m.promotion)
+      ) {
+        dropped = drag.sq + dest
+      } else draw()
+      choose(dest)
+    } else draw()
   }
   drag = null
 }
 board.onpointercancel = () => {
-  drag = null
+  drag = marking = null
   draw()
 }
 board.onclick = (e) => {

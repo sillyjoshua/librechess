@@ -1,4 +1,5 @@
 const paths = {
+  annotate: 'M4 20 19 5M8 5h11v11',
   swords:
     'M3 3l5 1 12 13-3 3L4 8zM14 20l6-6m-2 4 4 4M4 14l6 6m-4-2-4 4M14 8l4-4 4-1-1 5-4 4M9 14l-4 4',
   server: 'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1',

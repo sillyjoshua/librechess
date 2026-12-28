@@ -4,7 +4,7 @@
 
 [![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsillyjoshua%2Flibrechess&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22private%22%7D%5D)
 
-A self-hosted chess board with matchmaking, private invitations, local two-player games and four Stockfish opponents. Casual players need no account or subscription. All visitors play on the instance they open.
+A self-hosted chess board with matchmaking, private invitations, local two-player games and eight Stockfish opponents. Casual players need no account or subscription. All visitors play on the instance they open.
 
 After a game, pick Pip, Professor Hoot, Jet, Fjord or Hex for a quick browser-only Stockfish review. Local players can switch sides. Each coach uses the same 0–100 move quality estimate, independent of Elo. The engine searches 5,000 nodes per position. Centipawns map to a logistic estimate with a scale of 300. Each move scores 100 times exp(−6 × estimated loss), with full credit for the engine’s first choice. The score averages the selected side’s moves. Short games and shallow searches can give misleading scores.
 
@@ -87,7 +87,7 @@ The server records both players together in one versioned ratings record in SQLi
 ## Play
 
 - Match pairs you with another waiting player on this server using the same time control and Casual or Rated setting. Colors are random. Sign in for rated matchmaking. Keep the search tab open. A disconnected ticket stops matching after 16 seconds without a heartbeat.
-- Computer runs Stockfish 19 Lite in a browser worker. Easy, Medium, Hard and Expert use increasing skill, search depth and thinking time. They are not calibrated Elo ratings. The single-threaded engine loads on demand. [Stockfish.js 19.0.2 source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and the GPLv3 license at /stockfish-license accompany the engine.
+- Computer runs Stockfish 19 Lite in a browser worker. Bean, Moss, Kite, Nova, Flint, Onyx, Vega and Atlas use progressively higher limits on skill, search depth and thinking time. They are not calibrated Elo ratings. The single-threaded engine loads on demand. [Stockfish.js 19.0.2 source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) and the GPLv3 license at /stockfish-license accompany the engine.
 
 - Click a piece and its destination to see it slide. Dragging places it directly. Your device's reduced-motion setting disables sliding.
 - Right-drag to draw a private arrow. On a touchscreen, tap the arrow beside the bottom clock and drag. Repeat the same arrow to remove it. Tap the arrow button again to return to play. A normal board click or Escape clears annotations.

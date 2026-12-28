@@ -1255,6 +1255,14 @@ dialog #review .piece {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
+.grid.levels button {
+  flex-direction: column;
+  gap: 1px;
+}
+.levels small {
+  font-weight: 500;
+  opacity: 0.8;
+}
 .grid.modes button,
 .grid.levels button {
   font-size: 13px;

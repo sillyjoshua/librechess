@@ -79,6 +79,8 @@ try {
   assert.match(await second.textContent('#coach small'), /^Black/)
   await first.goto(url)
   await first.click('.modes button:nth-child(2)')
+  assert.equal(await first.locator('.levels button').count(), 8)
+  await first.click('.levels button:last-child')
   await first.click('.sides button')
   await first.click('#start')
   await first.dragAndDrop('[data-sq=e2]', '[data-sq=e4]')

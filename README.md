@@ -52,7 +52,7 @@ For manual Web Service setup select Node, Free, build command `npm ci --omit=dev
 
 Guest play stays available. Use the account button to register a username and a 15–128 character password. Names are case-insensitive. Save your password as there is no email recovery. Sign in before creating or joining a game. Names and badges are recorded when a player takes a seat. Badge changes apply to new games. Sign out on shared devices. Sessions expire after 30 days, and changing your password signs out other devices.
 
-VVVIP means Very, Very, Very Important Person. The gold badge identifies the instance owner and people they designate. In Account → Manage VVVIP, the owner can enter an existing username and select Grandmaster, Developer, VVVIP or Remove. Verify titles yourself before granting them. Badges are cosmetic. Only the server operator can create owner accounts.
+In Account → Manage badges, the owner can look up a player and independently select Grandmaster (red), Developer (blue), and VVVIP (gold). VVVIP means Very, Very, Very Important Person. Clear a checkbox to remove that badge. Verify titles before granting them. The purple Owner badge is automatic and cannot be granted through this menu.
 
 ### Hosting accounts
 

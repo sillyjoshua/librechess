@@ -524,6 +524,7 @@ function draw(animate = false) {
         : null
     el.innerHTML =
       avatar(mine) +
+      '<div class="playerIdentity">' +
       (player
         ? '<button class="playerName" data-player="' +
           player.name +
@@ -533,7 +534,8 @@ function draw(animate = false) {
           (state?.rating?.[c] ?? player.elo ?? 1200) +
           '</small></button>'
         : '<span class="playerName">' + name + '</span>') +
-      badge(player?.role) +
+      badge(player) +
+      '</div>' +
       (i
         ? '<button title="Draw arrows" aria-label="Draw arrows" aria-pressed="' +
           arrowMode +

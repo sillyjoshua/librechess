@@ -10,7 +10,16 @@ const random = () => randomBytes(32).toString('hex')
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 const valid = (name) =>
   typeof name === 'string' && /^[a-zA-Z0-9_]{3,18}$/.test(name)
-const publicInfo = (u) => ({ name: u.name, role: u.role })
+const awards = ['Grandmaster', 'Developer', 'VVVIP']
+// Legacy roles displayed a gold VVVIP alongside the title. Preserve both.
+function publicInfo(u) {
+  const role = u.role === 'Owner' ? 'Owner' : null
+  const badges = u.badges ?? [
+    ...(awards.includes(u.role) ? [u.role] : []),
+    ...(u.role ? ['VVVIP'] : []),
+  ]
+  return { name: u.name, role, badges }
+}
 const ledger = Symbol('ratings')
 const key = (name) =>
   name === ledger
@@ -243,7 +252,7 @@ export default async function account(req, res) {
     req.headers['sec-fetch-site'] === 'cross-site'
   )
     return fail('Use this site to sign in.', 403)
-  const { action, name, password, current, role } = req.body || {}
+  const { action, name, password, current } = req.body || {}
   try {
     if (action === 'me')
       return res.json({
@@ -329,15 +338,20 @@ export default async function account(req, res) {
         await write(row)
         return res.json({ profile: await details(row.user) })
       }
-      if (action === 'role') {
+      if (action === 'badges') {
         if (row.user.role !== 'Owner')
           return fail('Only the owner can change badges.', 403)
-        if (!['Developer', 'Grandmaster', 'VIP', null].includes(role))
+        const { badges } = req.body
+        if (
+          !Array.isArray(badges) ||
+          badges.length > awards.length ||
+          badges.some((v) => !awards.includes(v))
+        )
           return fail('Unknown badge.')
         const target = await read(name)
-        if (!target || target.user.role === 'Owner')
-          return fail('Choose an existing non-owner account.')
-        target.user.role = role
+        if (!target) return fail('Player not found.', 404)
+        target.user.badges = awards.filter((v) => badges.includes(v))
+        if (target.user.role !== 'Owner') target.user.role = null
         await write(target)
         return res.json({ updated: publicInfo(target.user) })
       }

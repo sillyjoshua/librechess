@@ -42,7 +42,10 @@ test('owner-only badge changes, account separation and session invalidation', as
   assert.equal(owner.body.profile.role, 'Owner')
   const name = 'PlayerOne'
   const player = await call({ action: 'signup', name, password, role: 'Owner' })
-  assert.deepEqual(player.body, { profile: { name, role: null, elo: 1200 } })
+  assert.deepEqual(player.body, {
+    profile: { name, role: null, badges: [], elo: 1200 },
+  })
+  assert.deepEqual(owner.body.profile.badges, ['VVVIP'])
   assert.equal(
     (await call({ action: 'signup', name: 'playerone', password })).code,
     400,
@@ -51,16 +54,30 @@ test('owner-only badge changes, account separation and session invalidation', as
     (await call({ action: 'login', name, password: password + '!' })).code,
     401,
   )
-  const grant = { action: 'role', role: 'Grandmaster', name }
+  const grant = {
+    action: 'badges',
+    badges: ['Grandmaster', 'Developer', 'VVVIP'],
+    name,
+  }
   assert.equal((await call(grant)).code, 401)
   assert.equal((await call(grant, player.cookie)).code, 403)
   assert.equal(
-    (await call({ ...grant, role: 'Owner' }, owner.cookie)).code,
+    (await call({ ...grant, badges: ['Owner'] }, owner.cookie)).code,
     400,
   )
   assert.equal((await call(grant, owner.cookie)).code, 200)
-  assert.equal((await identity(player.cookie)).role, 'Grandmaster')
-  await call({ ...grant, role: null }, owner.cookie)
+  assert.deepEqual((await identity(player.cookie)).badges, grant.badges)
+  await call({ ...grant, badges: ['Grandmaster', 'Developer'] }, owner.cookie)
+  assert.deepEqual((await identity(player.cookie)).badges, [
+    'Grandmaster',
+    'Developer',
+  ])
+  await call({ ...grant, name: 'OwnerTest', badges: [] }, owner.cookie)
+  assert.deepEqual(await identity(owner.cookie), {
+    name: 'OwnerTest',
+    role: 'Owner',
+    badges: [],
+  })
   assert.equal((await identity(player.cookie)).role, null)
   const change = await call(
     { action: 'password', current: password, password: password + '2' },

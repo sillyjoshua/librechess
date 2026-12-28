@@ -9,25 +9,34 @@ const $ = (s) => document.querySelector(s)
 const account = $('#account')
 const dialog = $('dialog')
 export let profile = null
-export function badge(role) {
-  if (!role) return ''
-  const label =
-    role === 'Grandmaster'
-      ? 'GM'
-      : role === 'Developer'
-        ? 'Dev'
-        : role === 'Owner'
-          ? 'Owner'
-          : ''
+const labels = {
+  Owner: 'Owner',
+  Grandmaster: 'GM',
+  Developer: 'Dev',
+  VVVIP: 'VVVIP',
+}
+function tag(name) {
+  const title = name === 'VVVIP' ? 'Very, Very, Very Important Person' : name
   return (
-    '<span class="vvvip" title="Very, Very, Very Important Person · ' +
-    role +
+    '<span class="award ' +
+    name.toLowerCase() +
+    '" title="' +
+    title +
     '">' +
-    icon('crown') +
-    'VVVIP' +
-    (label ? '<b>' + label + '</b>' : '') +
+    (name === 'VVVIP' ? icon('crown') : '') +
+    labels[name] +
     '</span>'
   )
+}
+export function badge(user) {
+  if (!user) return ''
+  const badges = user.badges ?? (user.role ? [user.role, 'VVVIP'] : [])
+  const tags = Object.keys(labels).filter((name) =>
+    name === 'Owner' ? user.role === 'Owner' : badges.includes(name),
+  )
+  return tags.length
+    ? '<span class="awards">' + tags.map(tag).join('') + '</span>'
+    : ''
 }
 async function request(action, data = {}) {
   const res = await fetch('/api/account', {
@@ -48,7 +57,7 @@ function display(user) {
     '<span>' +
     (user?.name || 'Sign in') +
     '</span>' +
-    (user?.role ? icon('crown') : '')
+    (user?.badges?.includes('VVVIP') ? icon('crown') : '')
   account.title = user?.name || 'Sign in'
 }
 const username =
@@ -114,7 +123,7 @@ export function initProfile(modal, toast, changed) {
     modal(
       'Player profile',
       `<div id="playerProfile">
-      <div class="identity">${avatar(true)}<strong>${user.name}</strong>${badge(user.role)}</div>
+      <div class="identity">${avatar(true)}<strong>${user.name}</strong>${badge(user)}</div>
       <p id="biography"></p>
       ${mine ? '<form id="editBio" hidden><input maxlength="180" aria-label="Bio" placeholder="Write a short public bio"><button class="tile">Save</button></form>' : ''}
       <div class="profileTools">${mine ? '<button id="bioToggle">Edit bio</button>' : ''}<button id="shareProfile">${icon('link')}Copy link</button></div>
@@ -207,6 +216,61 @@ export function initProfile(modal, toast, changed) {
     const player = e.target.closest('[data-player]')
     if (player) openPlayer(player.dataset.player)
   })
+  function manage(target) {
+    const choices = ['Grandmaster', 'Developer', 'VVVIP']
+    modal(
+      'Manage badges',
+      '<form id="auth"><div class="identity">' +
+        target.name +
+        (target.role === 'Owner' ? tag('Owner') : '') +
+        '</div><p>Select any combination.</p>' +
+        choices
+          .map(
+            (name) =>
+              '<label class="awardOption">' +
+              tag(name) +
+              '<span>' +
+              {
+                Grandmaster: 'Grandmaster',
+                Developer: 'Developer',
+                VVVIP: 'Special recognition',
+              }[name] +
+              '</span><input type="checkbox" value="' +
+              name +
+              '" name="badges" ' +
+              (target.badges.includes(name) ? 'checked' : '') +
+              '></label>',
+          )
+          .join('') +
+        '<button class="primary">Save badges</button><button type="button" class="join">Find another player</button><p role="alert"></p></form>',
+    )
+    const form = $('#auth')
+    form.querySelector('.join').onclick = () => show('lookup')
+    form.onsubmit = async (e) => {
+      e.preventDefault()
+      const badges = new FormData(form).getAll('badges')
+      const submit = form.querySelector('.primary')
+      submit.disabled = true
+      try {
+        const { updated } = await request('badges', {
+          name: target.name,
+          badges,
+        })
+        if (updated.name === profile.name) {
+          display({ ...profile, ...updated })
+          changed(false)
+        }
+        if (form.isConnected) {
+          dialog.close()
+          toast('Badges saved for ' + target.name)
+        }
+      } catch (err) {
+        form.querySelector('[role=alert]').textContent = err.message
+      } finally {
+        submit.disabled = false
+      }
+    }
+  }
   function show(view) {
     const signup = view === 'signup',
       login = view === 'login'
@@ -236,30 +300,19 @@ export function initProfile(modal, toast, changed) {
         password('Current password', 'current', 'current-password') +
         password('New password', 'password', 'new-password') +
         '<button class="primary">Save password</button>'
-    } else if (view === 'role') {
-      title = 'Manage VVVIP'
-      content =
-        username +
-        '<p>Choose a badge for an existing account. Only the owner can grant badges.</p><div class="roles">' +
-        ['Grandmaster', 'Developer', 'VIP', 'Remove']
-          .map(
-            (v) =>
-              '<button class="tile" name="role" value="' +
-              v +
-              '">' +
-              (v === 'VIP' ? 'VVVIP' : v) +
-              '</button>',
-          )
-          .join('') +
-        '</div>'
+    } else if (view === 'lookup') {
+      title = 'Manage badges'
+      content = username + '<button class="primary">Find player</button>'
     } else {
       title = 'Account'
       content =
         '<div class="identity">' +
         profile.name +
-        badge(profile.role) +
+        badge(profile) +
         '</div>' +
-        (profile.role ? '<p>Very, Very, Very Important Person</p>' : '') +
+        (profile.badges.includes('VVVIP')
+          ? '<p>Very, Very, Very Important Person</p>'
+          : '') +
         '<button type="button" class="tile" data-player="' +
         profile.name +
         '">' +
@@ -268,9 +321,9 @@ export function initProfile(modal, toast, changed) {
         profile.elo +
         '</button>' +
         (profile.role === 'Owner'
-          ? '<button type="button" class="tile" data-view="role">' +
+          ? '<button type="button" class="tile" data-view="lookup">' +
             icon('crown') +
-            'Manage VVVIP</button>'
+            'Manage badges</button>'
           : '') +
         '<button type="button" class="tile" data-view="password">Change password</button><button class="primary">Sign out</button>'
     }
@@ -282,21 +335,17 @@ export function initProfile(modal, toast, changed) {
     form.onsubmit = async (e) => {
       e.preventDefault()
       const input = Object.fromEntries(new FormData(form))
-      if (view === 'role')
-        input.role = e.submitter.value === 'Remove' ? null : e.submitter.value
+
       const alert = form.querySelector('[role=alert]')
       alert.textContent = ''
       form.querySelectorAll('button').forEach((el) => (el.disabled = true))
       try {
-        const result = await request(view, input)
-        if (view === 'role') {
-          alert.textContent =
-            result.updated.name +
-            (result.updated.role
-              ? ' now has VVVIP · ' + result.updated.role
-              : ' has no badge.')
+        if (view === 'lookup') {
+          const { profile: target } = await request('profile', input)
+          if (form.isConnected && dialog.open) manage(target)
           return
         }
+        const result = await request(view, input)
         revision++
         display(result.profile)
         changed()

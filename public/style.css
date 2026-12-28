@@ -620,17 +620,43 @@ dialog[open] {
   max-width: 136px;
 }
 #account .icon:last-child,
-.vvvip,
-.identity .icon {
+.award.vvvip {
   color: #ffce70;
+  background: #4b3921;
 }
-.vvvip {
+#account .icon:last-child {
+  background: none;
+}
+.playerIdentity,
+.awards {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.awards {
+  gap: 4px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.award.owner {
+  color: #d6b8ff;
+  background: #45315f;
+}
+.award.developer {
+  color: #a2d6ff;
+  background: #1f435e;
+}
+.award.grandmaster {
+  color: #ffb2ac;
+  background: #682b30;
+}
+.award {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 3px 7px;
   border-radius: 7px;
-  background: #4b3921;
   white-space: nowrap;
   font-size: 12px;
   letter-spacing: 0.25px;
@@ -640,10 +666,6 @@ dialog[open] {
   width: 16px;
   height: 16px;
   fill-opacity: 0.4;
-}
-.vvvip b {
-  font-weight: 650;
-  color: #ffe4b6;
 }
 .identity {
   font-size: 19px;
@@ -674,13 +696,31 @@ dialog[open] {
 #auth [role='alert']:empty {
   display: none;
 }
-.roles {
+#auth .awardOption {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: 76px 1fr 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 12px;
+  background: var(--tile);
+  border-radius: var(--radius);
+  cursor: pointer;
+  margin-bottom: 10px;
+  color: var(--text);
 }
-.roles .tile {
+#auth .awardOption .award {
+  justify-self: start;
+}
+#auth .awardOption input {
   margin: 0;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+#auth .awardOption + .primary {
+  margin-top: 20px;
 }
 .player .clock,
 .player .avatar,
@@ -703,21 +743,11 @@ dialog[open] {
     margin-left: 0;
   }
   #account span,
-  #account .icon:last-child,
-  .player .vvvip b {
+  #account .icon:last-child {
     display: none;
   }
   .player {
     gap: 6px;
-  }
-  .player .vvvip {
-    font-size: 10px;
-    padding: 3px 5px;
-    gap: 2px;
-  }
-  .player .vvvip .icon {
-    width: 12px;
-    height: 12px;
   }
   #host {
     font-size: 0;
@@ -725,6 +755,43 @@ dialog[open] {
   }
   #host .icon {
     display: block;
+  }
+}
+@media (max-width: 740px), (min-width: 1041px) and (max-width: 1120px) {
+  .playerIdentity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .playerIdentity button.playerName {
+    min-height: 0;
+    max-width: 100%;
+  }
+  .player .award {
+    font-size: 10px;
+    padding: 1px 4px;
+    gap: 2px;
+    border-radius: 4px;
+  }
+  .player .awards {
+    gap: 3px;
+  }
+  .player .vvvip .icon {
+    width: 11px;
+    height: 11px;
+  }
+}
+@media (max-width: 380px) {
+  .player .award {
+    font-size: 9px;
+    padding: 1px 3px;
+  }
+  .player .vvvip .icon {
+    display: none;
+  }
+  .player .clock {
+    gap: 4px;
+    padding: 4px 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

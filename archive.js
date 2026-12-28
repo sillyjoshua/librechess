@@ -21,6 +21,8 @@ export function archive() {
     'public/index.html',
     'public/main.js',
     'public/coaches.js',
+    'public/mittens.png',
+    'public/evil-levy.png',
     'public/game.js',
     'public/art.js',
     'public/style.css',

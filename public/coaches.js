@@ -19,6 +19,18 @@ const coaches = [
     praise: 'Solid play. Look for the next small improvement.',
     tip: 'Compare two candidate moves before committing.',
   },
+  {
+    name: 'Mittens',
+    portrait: '/mittens.png',
+    praise: 'Purrfect. I’ll let you keep your pieces this time.',
+    tip: 'Meow. You left the door open for a little ambush.',
+  },
+  {
+    name: 'Evil Levy',
+    portrait: '/evil-levy.png',
+    praise: 'How inconvenient. I had a whole roast prepared.',
+    tip: 'Your opponent’s nightmare just became yours.',
+  },
 ]
 
 // One bounded search per position. Scores are relative to the side to move.
@@ -124,14 +136,14 @@ export function review(anchor, moves, side) {
     '<div class="coachPicks">' +
     coaches
       .map(
-        ({ name, focus }) =>
+        ({ name, focus, portrait }) =>
           '<button title="' +
           name +
           '">' +
-          name.split(' ')[0] +
-          '<small>' +
-          focus +
-          '</small></button>',
+          (portrait
+            ? '<img alt="" src="' + portrait + '">' + name
+            : name.split(' ')[0] + '<small>' + focus + '</small>') +
+          '</button>',
       )
       .join('') +
     '</div><small class="coachCredit">Unofficial fan modes &middot; Stockfish analysis</small><div class="coachLine"><strong></strong><output></output></div><p></p><div class="coachLine"><small></small><button class="switchSide"></button></div>'

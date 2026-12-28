@@ -1313,7 +1313,11 @@ aside:has(#coach) .moves {
   border-radius: var(--radius);
   background: var(--tile);
 }
-.coachPicks,
+.coachPicks {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
 .coachLine {
   display: flex;
   justify-content: space-between;
@@ -1321,12 +1325,24 @@ aside:has(#coach) .moves {
   gap: 6px;
 }
 .coachPicks button {
-  flex: 1;
+  grid-column: span 2;
   flex-direction: column;
   gap: 2px;
   font-size: 14px;
   padding: 6px 2px;
   background: var(--surface);
+}
+.coachPicks button:has(img) {
+  grid-column: span 3;
+  flex-direction: row;
+  gap: 6px;
+  font-size: 13px;
+}
+.coachPicks img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 .coachPicks small,
 .coachCredit {

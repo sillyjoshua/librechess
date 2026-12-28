@@ -6,7 +6,7 @@
 
 A self-hosted chess board with matchmaking, private invitations, local two-player games and eight Stockfish opponents. Casual players need no account or subscription. All visitors play on the instance they open.
 
-After a game, choose Levy Rozman, Hikaru Nakamura or Magnus Carlsen for a browser-only Stockfish review. These are unofficial fan modes. LibreChess supplies all commentary without participation or endorsement from the players. Local players can switch sides. Each coach uses the same 0–100 move quality estimate, independent of Elo. The engine searches 5,000 nodes per position. Centipawns map to a logistic estimate with a scale of 300. Each move scores 100 times exp(−6 × estimated loss), with full credit for the engine’s first choice. The score averages the selected side’s moves. Short games and shallow searches can give misleading scores.
+After a game, choose Levy Rozman, Hikaru Nakamura, Magnus Carlsen, Mittens or Evil Levy for a browser-only Stockfish review. These are unofficial fan modes. The two supplied character portraits are separate from the AGPL source code and remain the property of their respective owners. LibreChess supplies all commentary without participation or endorsement from the players. Local players can switch sides. Each coach uses the same 0–100 move quality estimate, independent of Elo. The engine searches 5,000 nodes per position. Centipawns map to a logistic estimate with a scale of 300. Each move scores 100 times exp(−6 × estimated loss), with full credit for the engine’s first choice. The score averages the selected side’s moves. Short games and shallow searches can give misleading scores.
 
 ## Vercel
 

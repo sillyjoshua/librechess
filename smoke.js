@@ -131,7 +131,25 @@ try {
   assert.match(await first.textContent('#coach p'), /2\. g4/)
   assert.match(await first.textContent('#coach p'), /Qh4#/)
   const score = await first.textContent('#coach output')
-  for (const name of ['Levy Rozman', 'Hikaru Nakamura', 'Magnus Carlsen']) {
+  for (const page of [first, second]) {
+    const portraits = page.locator('.coachPicks img')
+    assert.equal(await portraits.count(), 2)
+    await portraits.evaluateAll((images) =>
+      Promise.all(images.map((image) => image.decode())),
+    )
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    )
+  }
+  for (const name of [
+    'Levy Rozman',
+    'Hikaru Nakamura',
+    'Magnus Carlsen',
+    'Mittens',
+    'Evil Levy',
+  ]) {
     await first.click('#coach [title="' + name + '"]')
     assert.equal(await first.textContent('#coach strong'), name)
     assert.equal(await first.textContent('#coach output'), score)
